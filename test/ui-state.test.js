@@ -1022,6 +1022,20 @@ test("ui state supports multiple friendly probes and shows them in the recon net
   assert.equal(store.snapshotSystem("blue_home")?.probeStockpile, 1);
 });
 
+test("ui state exposes the production row for a selected friendly system", async () => {
+  const store = createCommandState({
+    fetchImpl: createWorkerFetch(),
+    locationSearch: "?scenario=profile_frontier_vs_turtle&seat=blue",
+  });
+
+  await store.loadInitialData();
+  store.selectSystem("blue_home");
+  await nextTick();
+
+  assert.equal(store.selectedSystemFriendly.value, true);
+  assert.equal(store.selectedSystemProductionRow.value?.systemId, "blue_home");
+});
+
 test("ui state shows estimated in-transit fleet positions after a launch", async () => {
   const store = createCommandState({
     fetchImpl: createWorkerFetch(),

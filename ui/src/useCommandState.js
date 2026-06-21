@@ -1410,7 +1410,7 @@ function effectiveMass(ships, cargoSalt, metals) {
       return null;
     }
 
-    return productionPlannerRows.value.find((row) => row.systemId === selectedSystemFriendly.value.system.id) ?? null;
+    return productionPlannerRows.value.find((row) => row.systemId === selectedSystem.value?.system.id) ?? null;
   });
 
   const destinationOptions = computed(() => {
