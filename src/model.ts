@@ -17,6 +17,7 @@ export type Report = {
   corps: Corps
   observed: number
   received: number
+  reviewed?: number
   position: Point
   status: Status
   cohesion: number
@@ -28,12 +29,23 @@ export type Report = {
   target: Port
   intent: Intent
 }
+// Each side has a headquarters and a leaf officer for each corps.
+// The message type determines which post can receive it.
+export type Message =
+  | { type: 'order', side: Side, arrives: number, order: Dispatch }
+  | { type: 'report', side: Side, report: Report }
+
 export type Headquarters = {
   side: Side
   history: Report[]
   orders: Dispatch[]
   notes: Partial<Record<Corps, string>>
 }
+export type Controller = { type: 'human' } | { type: 'staff', interval: number }
+export const defaultControllers = (): Record<Side, Controller> => ({
+  blue: { type: 'human' },
+  red: { type: 'staff', interval: 6 },
+})
 export type Unit = {
   side: Side
   corps: Corps
@@ -51,8 +63,8 @@ export type Game = {
   hour: number
   units: Unit[]
   hq: Record<Side, Headquarters>
-  couriers: { side: Side, order: Dispatch, arrives: number }[]
-  mail: { side: Side, report: Report }[]
+  controllers: Record<Side, Controller>
+  mail: Message[]
   occupation: Record<Side, number>
   result: Side | 'draw' | null
 }

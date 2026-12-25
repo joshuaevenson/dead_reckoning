@@ -1,9 +1,10 @@
 import {
-  briefing, courierCount, deadline, depots, officers, requiredHold, sides,
+  briefing, courierCount, deadline, defaultControllers, depots, officers, requiredHold, sides,
   type Corps, type Game, type Headquarters, type Order, type Report, type Side, type Unit,
 } from './model.js'
 import { chart, distance, portAt, route, sector, type Point, type Port } from './theater.js'
 import { plan } from './staff.js'
+import { interpret, takeMail } from './actors.js'
 
 const tick = 0.25
 const home = (u: Unit) => chart[depots[u.side]]
@@ -26,7 +27,7 @@ function unit(side: Side, id: Corps, start: Port): Unit {
   }
 }
 
-export function newGame(): Game {
+export function newGame(controllers = defaultControllers()): Game {
   const game: Game = {
     hour: 0, result: null, occupation: { blue: 0, red: 0 },
     hq: { blue: headquarters('blue'), red: headquarters('red') },
@@ -36,10 +37,10 @@ export function newGame(): Game {
       unit('red', 'I', 'Pallas'), unit('red', 'II', 'Titan'),
       unit('red', 'III', 'Rhea'), unit('red', 'R', 'Titan'),
     ],
-    mail: [], couriers: [],
+    mail: [], controllers,
   }
   for (const u of game.units) observe(game, u, 'Opening disposition.', true)
-  enemyTurn(game)
+  reviewHeadquarters(game)
   return game
 }
 
@@ -52,23 +53,41 @@ export function issue(game: Game, side: Side, order: Order): string {
   const orders = game.hq[side].orders
   const dispatch = { ...order, id: orders.length + 1, sent: game.hour }
   orders.push(dispatch)
-  game.couriers.push({ side, order: dispatch, arrives: game.hour + packetTime(u.position, home(u)) })
+  game.mail.push({ type: 'order', side, order: dispatch, arrives: game.hour + packetTime(u.position, home(u)) })
   return `Packet #${dispatch.id} sent to ${officers[side][order.corps]}. Awaiting reply.`
 }
 
-function enemyTurn(game: Game) {
-  for (const order of plan(briefing(game, 'red'))) issue(game, 'red', order)
+function reviewHeadquarters(game: Game) {
+  for (const side of sides) {
+    const controller = game.controllers[side]
+    if (controller.type === 'human' || game.hour % controller.interval !== 0) continue
+    const last = game.hq[side].history.at(-1)
+    if (!last || (last.reviewed ?? last.received) <= game.hour - controller.interval) continue
+    const view = briefing(game, side)
+    for (const order of plan(view).slice(0, courierCount - view.pending.length)) issue(game, side, order)
+  }
 }
 
-function deliver(game: Game, u: Unit): string {
-  const index = game.couriers.findIndex(c => c.side === u.side && c.order.corps === u.corps && c.arrives <= game.hour)
-  if (index < 0) return ''
-  const { order } = game.couriers.splice(index, 1)[0]!
-  u.acknowledged = order.id
-  if (u.retiring) return `#${order.id} declined. Must refit at home first.`
-  u.mission = order
-  u.legs = route(u.position, order.target, order.direct)
-  return `#${order.id} received. Will ${order.intent} at ${order.target}.`
+function reviewMail(game: Game, messages: Map<Unit, string>) {
+  for (const packet of takeMail(game.mail, game.hour)) {
+    const { side } = packet
+    if (packet.type === 'report') {
+      game.hq[side].history.push({ ...packet.report, reviewed: game.hour })
+      continue
+    }
+    const { order } = packet
+    const u = game.units.find(u => u.side === side && u.corps === order.corps)!
+    const action = interpret(u, order)
+    u.acknowledged = order.id
+    if (action.type === 'decline') {
+      messages.set(u, `#${order.id} declined. ${action.reason}`)
+    } else {
+      u.mission = action.mission
+      u.legs = route(u.position, u.mission.target, u.mission.direct)
+      messages.set(u, `#${order.id} read. Will ${u.mission.intent} at ${u.mission.target}.`)
+    }
+  }
+  reviewHeadquarters(game)
 }
 
 function retire(u: Unit) {
@@ -121,7 +140,7 @@ function observe(game: Game, u: Unit, message: string, opening = false) {
   }
   u.lastReport = report
   if (opening) game.hq[u.side].history.push(report)
-  else game.mail.push({ side: u.side, report })
+  else game.mail.push({ type: 'report', side: u.side, report })
 }
 
 function fightAndSupply(game: Game, messages: Map<Unit, string>) {
@@ -177,8 +196,6 @@ export function advance(game: Game, hours: number) {
     game.hour += tick
     const messages = new Map<Unit, string>()
     for (const u of game.units) {
-      const reply = deliver(game, u)
-      if (reply) messages.set(u, reply)
       if (!u.engaged || u.mission.intent !== 'secure') {
         if (u.legs.length && u.mission.forced) {
           u.supply = clamp(u.supply - tick, 48)
@@ -189,12 +206,7 @@ export function advance(game: Game, hours: number) {
     }
     fightAndSupply(game, messages)
     score(game)
+    if (!game.result) reviewMail(game, messages)
     for (const u of game.units) observe(game, u, messages.get(u) ?? '')
-    game.mail = game.mail.filter(({ side, report }) => {
-      if (report.received > game.hour) return true
-      game.hq[side].history.push(report)
-      return false
-    })
-    if (!game.result && game.hour % 6 === 0) enemyTurn(game)
   }
 }
