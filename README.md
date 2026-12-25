@@ -36,7 +36,9 @@ Now compare the observation and arrival times. Are the scouts and I Corps descri
 
 ## Reading the situation
 
-A packet to a distant corps can take hours each way. Three order packets are available. You can retask a corps once its reply arrives. Reports travel separately and update on contact, status changes or every four hours. Both staffs make decisions from delivered dispatches. A reported location can already be stale.
+A packet to a distant corps can take hours each way. Three order packets are available. You can retask a corps once HQ reviews its reply. Reports travel separately on contact, status changes or every four hours.
+
+Officers and headquarters open their mail every 30 simulated minutes. An arrival exactly on a review boundary waits for the next review. Until then, a corps continues its previous mission. Use `log` to compare observation, delivery and review times. The local general considers each batch of new staff reports every six hours. You can consult your own staff at any time.
 
 Combat stops the march. Local superiority wears down enemy cohesion faster, so reinforcements matter. Scouts see farther and retreat when pressed. Corps break off at low cohesion or 10 remaining stores, then refit at home. I Corps holds longer under pressure. A normal march or a deployed formation costs one store per hour, fighting costs 1.5 and a forced march costs two. Staggering arrivals can keep the junction supplied longer.
 
@@ -45,5 +47,6 @@ Combat stops the march. Local superiority wears down enemy cohesion faster, so r
 `npm test` compiles the TypeScript and runs simulation and terminal tests. The first scenario is deterministic so different decisions can be compared. The enemy uses a local rule-based staff. Headquarters and roads are fixed for this prototype.
 
 - `src/game.ts` advances the campaign. `src/theater.ts` handles geometry and routes.
+- `src/actors.ts` handles inbox timing and translates orders at the corps level. Either HQ can use a human or rule-based controller. The terminal currently plays blue.
 - `src/model.ts` defines the simulation and the limited briefing consumed by the UI and opposing staff.
 - `src/session.ts` handles elapsed time. Only `src/terminal.ts` uses the filesystem or terminal.

@@ -5,6 +5,7 @@ import { briefing, type Corps, type Order } from '../src/model.js'
 import { chart, distance, portAt, route, travelHours } from '../src/theater.js'
 import { begin, catchUp, decode } from '../src/session.js'
 import { plan } from '../src/staff.js'
+import { review } from '../src/table.js'
 
 const secure = (corps: Corps): Order => ({ corps, intent: 'secure', target: 'Ceres', direct: false, forced: false })
 
@@ -12,22 +13,71 @@ test('orders travel before execution and acknowledgement travels back', () => {
   const game = newGame()
   const second = game.units.find(u => u.side === 'blue' && u.corps === 'II')!
   issue(game, 'blue', secure('II'))
-  advance(game, 1)
+  advance(game, 1.5)
+  // Courier reaches Juno exactly at the cutoff. Moreau is still holding.
   assert.equal(second.mission.target, 'Juno')
-  advance(game, 1)
+  advance(game, 0.5)
   assert.equal(second.mission.target, 'Ceres')
   assert.equal(briefing(game, 'blue').latest.II?.target, 'Juno')
   assert.throws(() => issue(game, 'blue', secure('II')), /outstanding/)
   advance(game, 1.5)
+  assert.equal(briefing(game, 'blue').pending.length, 1)
+  advance(game, 0.5)
   assert.equal(briefing(game, 'blue').pending.length, 0)
-  assert.equal(briefing(game, 'blue').latest.II?.target, 'Ceres')
+  const reply = briefing(game, 'blue').latest.II!
+  assert.equal(reply.target, 'Ceres')
+  assert.deepEqual([reply.observed, reply.received, reply.reviewed], [2, 3.5, 4])
+  assert.match(review(briefing(game, 'blue'), 3.5), /1 dispatch reviewed/)
+})
+
+test('several orders await a single review and survive saving while unread', () => {
+  const session = begin(0)
+  issue(session.game, 'blue', secure('III'))
+  issue(session.game, 'blue', secure('R'))
+  advance(session.game, 0.25)
+  const { game } = decode(JSON.stringify(session))
+  const officers = game.units.filter(u => u.side === 'blue' && ['III', 'R'].includes(u.corps))
+  assert.deepEqual(officers.map(u => u.acknowledged), [0, 0])
+  advance(game, 0.25)
+  assert.deepEqual(officers.map(u => u.acknowledged), [1, 2])
+  assert.equal(briefing(game, 'blue').pending.length, 2)
+  advance(game, 0.5)
+  assert.equal(briefing(game, 'blue').pending.length, 0)
+  assert.equal(briefing(game, 'red').history.some(r => r.acknowledged === 2 && r.corps === 'R'), false)
+})
+
+test('either headquarters can be human or run by the same local staff', () => {
+  const game = newGame({ blue: { type: 'staff', interval: 6 }, red: { type: 'human' } })
+  assert.ok(briefing(game, 'blue').orders.length > 0)
+  assert.equal(briefing(game, 'red').orders.length, 0)
+  issue(game, 'red', secure('R'))
+  advance(game, 1)
+  assert.equal(briefing(game, 'red').latest.R?.target, 'Ceres')
+  assert.equal(briefing(game, 'blue').latest.R?.target, 'Vesta')
+})
+
+test('version one saves retain incoming orders and reports across the mailbox migration', () => {
+  const session = begin(0)
+  issue(session.game, 'blue', secure('II'))
+  advance(session.game, 0.5)
+  const { mail, controllers, ...world } = session.game
+  const legacy = { ...world,
+    mail: mail.flatMap(m => m.type === 'report' ? [{ side: m.side, report: m.report }] : []),
+    couriers: mail.flatMap(m => m.type === 'order' ? [{ side: m.side, order: m.order, arrives: m.arrives }] : []),
+  }
+  assert.ok(legacy.mail.length && legacy.couriers.length)
+  const restored = decode(JSON.stringify({ ...session, game: legacy, version: 1 }))
+  assert.deepEqual(restored.game.controllers, controllers)
+  advance(restored.game, 4)
+  advance(session.game, 4)
+  assert.deepEqual(restored.game, session.game)
 })
 
 test('packets are finite and recover on reply', () => {
   const game = newGame()
   for (const id of ['I', 'II', 'R'] as const) issue(game, 'blue', secure(id))
   assert.throws(() => issue(game, 'blue', secure('III')), /packets/)
-  advance(game, 0.5)
+  advance(game, 1)
   issue(game, 'blue', secure('III'))
 })
 
@@ -48,7 +98,7 @@ test('no hidden state, opponent dispatches or pending observations reach either 
 test('contact stays off the command table until the scouting packet arrives', () => {
   const game = newGame()
   advance(game, 6)
-  assert.ok(game.mail.some(m => m.side === 'blue' && m.report.contact))
+  assert.ok(game.mail.some(m => m.type === 'report' && m.side === 'blue' && m.report.contact))
   assert.ok(!briefing(game, 'blue').history.some(r => r.contact))
   advance(game, 3)
   assert.ok(briefing(game, 'blue').latest.I?.contact)

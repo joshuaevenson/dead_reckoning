@@ -32,7 +32,7 @@ export function plot(view: Briefing): string {
 
 function dispatch(r: Report) {
   return [
-    `${time(r.observed)} → ${time(r.received)}  ${r.corps} / ${officers.blue[r.corps]} · ${where(r)}`,
+    `${time(r.observed)} → ${time(r.received)} → ${time(r.reviewed ?? r.received)}  ${r.corps} / ${officers.blue[r.corps]} · ${where(r)}`,
     `  ${r.status}${destination(r)} · cohesion ${r.cohesion}% · stores ${r.supply}h`,
     r.contact && `  Sighted ${r.contact}.`,
     r.message && '  ' + r.message,
@@ -40,15 +40,15 @@ function dispatch(r: Report) {
 }
 
 export function history(view: Briefing, count: number) {
-  return ['DISPATCHES    Observed → received', ...view.history.slice(-count).map(dispatch)].join('\n')
+  return ['DISPATCHES    Observed → delivered → reviewed', ...view.history.slice(-count).map(dispatch)].join('\n')
 }
 
 export function review(view: Briefing, since: number) {
   if (since === view.hour) return ''
-  const reports = view.history.filter(r => r.received > since)
+  const reports = view.history.filter(r => (r.reviewed ?? r.received) > since)
   const events = reports.filter(r => r.message || r.contact || r.status === 'engaged')
   const highlights = new Map(events.map(r => [r.corps, r]))
-  const lines = [`Last ${view.hour - since}h · ${reports.length} dispatches received`]
+  const lines = [`Last ${view.hour - since}h · ${reports.length} dispatch${reports.length === 1 ? '' : 'es'} reviewed`]
   for (const r of [...highlights.values()].sort((a, b) => a.received - b.received)) {
     lines.push(`  ${time(r.observed)}  ${r.corps} · ${where(r)} · ${r.message || r.contact || r.status}`)
   }
