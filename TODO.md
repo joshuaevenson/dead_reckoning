@@ -4,13 +4,13 @@
 
 ## First pass
 
-- [ ] Build a deterministic TypeScript simulation independent of the terminal and filesystem. Use one small theater, two headquarters, three corps and a reserve per side, home depots and one contested junction.
-- [ ] Move through space over time. Offer quick corridors and slower direct travel. Let opposing columns meet en route or at a destination.
-- [ ] Give each HQ its own timestamped reports. Send orders by limited courier and keep them pending until delivered. Let reconnaissance improve local observations. Keep hidden positions out of the command table and opponent decisions.
-- [ ] Give independent commanders standing orders to secure, scout or fall back. Model a forced march, supply, cohesion, prolonged fighting, withdrawal and recovery. Let reinforcements change the outcome.
-- [ ] Give the opponent a local, repeatable strategy. Offer staff interpretations grounded in received reports. Support notes on commanders.
-- [ ] Make a terminal briefing, map, order entry and dispatch history. Save locally, catch up after closing, support accelerated play and finish with an objective-based result.
-- [ ] Test orders in transit, separate knowledge, movement, combat, logistics, victory and save/resume. Document how to run a short playtest.
+- [x] Build a deterministic TypeScript simulation independent of the terminal and filesystem. Use one small theater, two headquarters, three corps and a reserve per side, home depots and one contested junction.
+- [x] Move through space over time. Offer quick corridors and slower direct travel. Let opposing columns meet en route or at a destination.
+- [x] Give each HQ its own timestamped reports. Send orders by limited courier and keep them pending until delivered. Let reconnaissance improve local observations. Keep hidden positions out of the command table and opponent decisions.
+- [x] Give independent commanders standing orders to secure, scout or fall back. Model a forced march, supply, cohesion, prolonged fighting, withdrawal and recovery. Let reinforcements change the outcome.
+- [x] Give the opponent a local, repeatable strategy. Offer staff interpretations grounded in received reports. Support notes on commanders.
+- [x] Make a terminal briefing, map, order entry and dispatch history. Save locally, catch up after closing, support accelerated play and finish with an objective-based result.
+- [x] Test orders in transit, separate knowledge, movement, combat, logistics, victory and save/resume. Document how to run a short playtest.
 
 ## Playtest before expanding
 
