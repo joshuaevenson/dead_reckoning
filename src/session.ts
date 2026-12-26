@@ -1,30 +1,49 @@
-import { advance, newGame } from './game.js'
-import { defaultControllers, type Game } from './model.js'
+/** Maintain the wall clock separately from the simulated campaign and its decisions. */
+import { advanceSimulation, type Campaign } from './simulation.js'
+import { stepHours } from './engine/world.js'
+import { restoreLegacyCampaign } from './legacy.js'
 
-export type Session = { version: 2, game: Game, clock: number, paused: boolean }
-export function begin(now: number): Session {
-  return { version: 2, game: newGame(), clock: now, paused: false }
+export interface Session {
+  version: 3
+  campaign: Campaign
+  clock: number
+  paused: boolean
 }
 
-const quarterHour = 900_000
+/** Start an independent clock for a freshly loaded scenario. */
+export function begin(campaign: Campaign, now: number): Session {
+  return {
+    version: 3,
+    campaign,
+    clock: now,
+    paused: false,
+  }
+}
+
+/** Advance whole steps and retain fractional time for the next check-in. */
 export function catchUp(session: Session, now: number) {
   if (session.paused) return
-  const ticks = Math.max(0, Math.floor((now - session.clock) / quarterHour))
-  advance(session.game, ticks / 4)
-  session.clock += ticks * quarterHour
+  const stepMilliseconds = stepHours * 3_600_000
+  const steps = Math.max(0, Math.floor((now - session.clock) / stepMilliseconds))
+  advanceSimulation(session.campaign, steps * stepHours)
+  session.clock += steps * stepMilliseconds
 }
 
-export function decode(json: string): Session {
+/** Only the original Ceres prototype used the two older save layouts. */
+export function decode(json: string, loadCeres: () => Campaign): Session {
   const session = JSON.parse(json)
-  if (session?.version === 1 && Array.isArray(session.game?.couriers) && Array.isArray(session.game.mail)) {
-    for (const packet of session.game.mail) packet.type = 'report'
-    for (const packet of session.game.couriers) session.game.mail.push({ ...packet, type: 'order' })
-    delete session.game.couriers
-    session.game.controllers = defaultControllers()
-    session.version = 2
+  if (!Number.isFinite(session?.clock) || typeof session.paused !== 'boolean') {
+    throw new Error('Unrecognized campaign save.')
   }
-  if (session?.version !== 2 || !Number.isFinite(session.clock) || !Array.isArray(session.game?.mail) ||
-      !Number.isFinite(session.game?.hour) || !Array.isArray(session.game?.units) ||
-      typeof session.paused !== 'boolean') throw new Error('Unrecognized campaign save.')
+  if (session.version === 1 || session.version === 2) {
+    return {
+      version: 3,
+      campaign: restoreLegacyCampaign(loadCeres(), session.game),
+      clock: session.clock,
+      paused: session.paused,
+    }
+  }
+  if (session.version !== 3 || !Number.isFinite(session.campaign?.world?.hour) ||
+      !Array.isArray(session.campaign?.network?.packets)) throw new Error('Unrecognized campaign save.')
   return session
 }

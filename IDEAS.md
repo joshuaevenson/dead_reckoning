@@ -67,7 +67,7 @@ Intelligence suspects a main body. The quartermaster doubts that route can suppo
 
 Treat every person as an actor. A post has an inbox, local knowledge and a limited set of actions. A human or model can occupy that post. Keep messages as TypeScript discriminated unions. Let the chain of command emerge from who writes to whom. Intelligence officers interpret observations and pass on their conclusions. Only the officer responsible for a physical asset translates intent into engine commands for that asset.
 
-Mail can arrive while an officer sleeps. At each scheduled review, read the accumulated batch together and skip the decision if there is nothing new. A scout's warning and a correction might both be waiting when the general opens the dispatch bag. Preserve the times of observation, delivery and review. Movement, combat and standing instructions continue between reviews.
+Mail can arrive while an officer is off duty. At each scheduled review, read the accumulated batch together and skip the decision if there is nothing new. A scout's warning and a correction might both be waiting when the general opens the dispatch bag. Preserve the times of observation, delivery and review. Movement, combat and standing instructions continue between reviews.
 
 Longer term, let players join an existing empire alongside humans and AI officers. A player could begin with one scouting squadron, earn a corps and eventually take command of a campaign. Promotion changes the reports they receive, their responsibilities and the people they can direct. The same simulation keeps running.
 

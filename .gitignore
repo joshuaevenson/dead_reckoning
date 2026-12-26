@@ -4,3 +4,5 @@ node_modules/
 
 .campaign.json
 .campaign.json.tmp
+.campaign-*.json
+.campaign-*.json.tmp
