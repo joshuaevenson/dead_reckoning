@@ -1,0 +1,99 @@
+name: The Ceres crossing
+objective:
+  location: Ceres
+  holdHours: 18
+  deadlineHours: 72
+
+actors:
+  - id: blue
+    type: human
+    name: Vesta Expedition
+    location: Vesta
+    couriers: 3
+  - id: red
+    type: ai
+    name: Titan Fleet
+    location: Titan
+    couriers: 3
+    planningHours: 6
+    systemPrompt: Concentrate on the crossing. Keep a reserve until contact is confirmed.
+
+  - id: intelligence
+    type: advisor
+    headquarters: blue
+    specialty: intelligence
+    systemPrompt: Identify sightings that might describe the same formation.
+  - id: operations
+    type: advisor
+    headquarters: blue
+    specialty: operations
+    systemPrompt: Consider when to commit the reserve.
+  - id: supply
+    type: advisor
+    headquarters: blue
+    specialty: supply
+    systemPrompt: Warn about the cost of forced marches and low stores.
+
+  - id: voss
+    type: leaf
+    name: Voss
+    headquarters: blue
+    callsign: I
+    start: Iris
+    destination: Ceres
+    withdrawAtCohesion: 18
+    systemPrompt: Hold the crossing even under pressure.
+  - id: moreau
+    type: leaf
+    name: Moreau
+    headquarters: blue
+    callsign: II
+    start: Juno
+    systemPrompt: Guard the southern approach and support the advance.
+  - id: keller
+    type: leaf
+    name: Keller
+    headquarters: blue
+    callsign: III
+    start: Vesta
+    systemPrompt: Prepare to reinforce the forward columns.
+  - id: renard
+    type: leaf
+    name: Renard
+    headquarters: blue
+    callsign: R
+    reserve: true
+    start: Vesta
+    systemPrompt: Keep the reserve fresh for the decisive action.
+
+  - id: holt
+    type: leaf
+    name: Holt
+    headquarters: red
+    callsign: I
+    start: Pallas
+    withdrawAtCohesion: 18
+    systemPrompt: Hold forward positions tenaciously.
+  - id: dara
+    type: leaf
+    name: Dara
+    headquarters: red
+    callsign: II
+    start: Titan
+    systemPrompt: Reinforce the advance guard.
+  - id: pike
+    type: leaf
+    name: Pike
+    headquarters: red
+    callsign: III
+    start: Rhea
+    availableAfterHours: 6
+    systemPrompt: Cover the southern approaches until relieved.
+  - id: jin
+    type: leaf
+    name: Jin
+    headquarters: red
+    callsign: R
+    reserve: true
+    start: Titan
+    systemPrompt: Keep the reserve ready for a rapid deployment.

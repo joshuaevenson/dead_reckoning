@@ -1,0 +1,46 @@
+name: The Iris relief
+objective:
+  location: Iris
+  holdHours: 12
+  deadlineHours: 48
+
+actors:
+  - id: west
+    type: human
+    name: Western Patrol
+    location: Vesta
+    couriers: 2
+  - id: east
+    type: ai
+    name: Eastern Patrol
+    location: Pallas
+    couriers: 2
+    planningHours: 4
+    systemPrompt: Seize Iris before the western patrol can relieve it.
+  - id: watch
+    type: advisor
+    headquarters: west
+    specialty: intelligence
+    systemPrompt: Compare sightings around Iris.
+  - id: vale
+    type: leaf
+    name: Vale
+    headquarters: west
+    callsign: A
+    start: Iris
+    supply: 21
+    systemPrompt: Hold Iris as long as supplies allow.
+  - id: soto
+    type: leaf
+    name: Soto
+    headquarters: west
+    callsign: B
+    start: Vesta
+    systemPrompt: Relieve the garrison.
+  - id: fox
+    type: leaf
+    name: Fox
+    headquarters: east
+    callsign: X
+    start: Ceres
+    systemPrompt: Move quickly against Iris.
