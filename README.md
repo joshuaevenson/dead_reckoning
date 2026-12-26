@@ -54,7 +54,7 @@ Combat stops the march. Local superiority wears down enemy cohesion faster, so r
 `npm run check` type-checks the project. Use the practice session above to check dispatch timing and save/resume. Both campaigns are deterministic. The YAML system prompts describe each post for future model integration. The current controllers use local rules and make no model calls.
 
 - `data/universe.yaml` defines the shared chart and corridors. Each file in `data/scenarios/` sets an objective and lists the actors. Each headquarters represents a faction. Each leaf controls one formation.
-- `src/scenario.ts` validates the YAML and constructs the opening state. Existing saves retain their own chart and actor definitions. Saves from the original Ceres prototype are upgraded on load.
+- `src/scenario.ts` validates the YAML and constructs the opening state. Saves retain their own chart and actor definitions. If a save is incompatible, the game exits without changing it. Rename the file or set `DR_SAVE` to a new path to start fresh.
 - `src/engine/` handles movement, combat, logistics, sensors and courier transit.
 - `src/actors/` owns inboxes, standing orders, strategic planning and advice. Only leaf agents translate orders into physical commands.
 - `src/simulation.ts` coordinates physical steps, actor schedules and victory. `src/session.ts` handles wall time.

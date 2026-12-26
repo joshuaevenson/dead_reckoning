@@ -1,10 +1,11 @@
 /** Maintain the wall clock separately from the simulated campaign and its decisions. */
 import { advanceSimulation, type Campaign } from './simulation.js'
 import { stepHours } from './engine/world.js'
-import { restoreLegacyCampaign } from './legacy.js'
+
+const saveVersion = 3
 
 export interface Session {
-  version: 3
+  version: typeof saveVersion
   campaign: Campaign
   clock: number
   paused: boolean
@@ -13,7 +14,7 @@ export interface Session {
 /** Start an independent clock for a freshly loaded scenario. */
 export function begin(campaign: Campaign, now: number): Session {
   return {
-    version: 3,
+    version: saveVersion,
     campaign,
     clock: now,
     paused: false,
@@ -29,21 +30,15 @@ export function catchUp(session: Session, now: number) {
   session.clock += steps * stepMilliseconds
 }
 
-/** Only the original Ceres prototype used the two older save layouts. */
-export function decode(json: string, loadCeres: () => Campaign): Session {
+/** Accept only the current campaign save format. */
+export function decode(json: string): Session {
   const session = JSON.parse(json)
-  if (!Number.isFinite(session?.clock) || typeof session.paused !== 'boolean') {
+  if (session?.version !== saveVersion) {
+    throw new Error('Incompatible campaign save. Expected version ' + saveVersion + '.')
+  }
+  if (!Number.isFinite(session.clock) || typeof session.paused !== 'boolean' ||
+      !Number.isFinite(session.campaign?.world?.hour) || !Array.isArray(session.campaign?.network?.packets)) {
     throw new Error('Unrecognized campaign save.')
   }
-  if (session.version === 1 || session.version === 2) {
-    return {
-      version: 3,
-      campaign: restoreLegacyCampaign(loadCeres(), session.game),
-      clock: session.clock,
-      paused: session.paused,
-    }
-  }
-  if (session.version !== 3 || !Number.isFinite(session.campaign?.world?.hour) ||
-      !Array.isArray(session.campaign?.network?.packets)) throw new Error('Unrecognized campaign save.')
   return session
 }
