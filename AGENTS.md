@@ -1,5 +1,8 @@
 # Dead Reckoning
 
-This is meant to be a game that
-- Emulates Napoleonic generals in a futuristic space-based setting. This means acting over time with limited information, making educated hypothesis about how to deploy troops and about the mind of the enemy.
-- Is played very slowly with little required user intervention but plenty to do. This is mean to be playable by busy people in the background, but with enough interesting detail that when they DO have time they are able to really get into the weeds.
+- Give the player the decisions of a Napoleonic general commanding a space campaign. Favor the experience of command over scientific realism.
+- Information is central. Separate reality from each headquarters' knowledge. Orders and reports take time, and faster-than-light communication requires a vessel.
+- Command by intent. Independent officers act on local knowledge and standing orders. Make logistics, timing, deception and concentration of force matter.
+- Support brief visits every 4–5 hours and uninterrupted sleep. Provide depth for longer sessions without rewarding constant attention.
+- Keep the first game focused. Use typed TypeScript simulation and player-facing data independent of the terminal interface so a web UI can reuse them later.
+- Consult IDEAS.md only when thinking through the game design or expanding it. Skip it for routine implementation and maintenance. TODO.md tracks the first deliverables.
