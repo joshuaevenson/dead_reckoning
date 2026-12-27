@@ -3,7 +3,7 @@ import { z } from 'zod'
 import { deliveryHour } from '../engine/communication.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import type { Models } from '../model.js'
-import { colleagues, escalation, perspective, player, type Campaign, type Fix, type Letter } from './common.js'
+import { colleagues, escalation, perspective, player, prompt, type Campaign, type Fix, type Letter } from './common.js'
 import { fileMail, send } from './mail.js'
 import { escalate } from './system.js'
 
@@ -76,6 +76,7 @@ async function consult(game: Campaign, models: Models, letter?: Letter, question
   const view = playerBriefing(game)
   const state = {
     ...perspective(game, aide),
+    occasion: question ? 'The general is speaking to you.' : 'Annotating a newly opened letter for the general.',
     letter,
     question,
     notes: view.notes,
@@ -88,9 +89,11 @@ async function consult(game: Campaign, models: Models, letter?: Letter, question
     sent: view.sent.slice(-4),
     conversation: game.conversation,
   }
-  const prompt = game.prompts.voice + ' ' + game.prompts.aide
+  const instructions = question
+    ? prompt(game.prompts, 'correspondence', 'aide', 'escalation')
+    : prompt(game.prompts, 'correspondence', 'aide')
   const result: z.infer<typeof annotation> & { escalation?: z.infer<typeof escalation> } =
-    await models.generate('luna', prompt, state, question ? annotation.extend({ escalation }) : annotation)
+    await models.generate('character', instructions, state, question ? annotation.extend({ escalation }) : annotation)
   if (question) {
     await escalate(game, aide, result.escalation ?? null, models)
     if (result.reminder) game.reminders.push(result.reminder)

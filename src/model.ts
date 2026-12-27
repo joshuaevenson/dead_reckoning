@@ -1,13 +1,18 @@
 /** Two providers, three roles. Credentials live only in these transport closures. */
 import { z } from 'zod'
 
+const writers = {
+  system: 'gpt-6.1-terra',
+  character: 'gpt-6-luna',
+}
+
 export type Question =
   | { type: 'choice', instructions: string, criteria: Record<string, string> }
   | { type: 'noul', instructions: string }
   | { type: 'score', instructions: string, criteria: string[] }
 
 export interface Models {
-  generate<T extends z.ZodType>(role: 'terra' | 'luna', instructions: string, state: unknown, schema: T): Promise<z.output<T>>
+  generate<T extends z.ZodType>(role: keyof typeof writers, instructions: string, state: unknown, schema: T): Promise<z.output<T>>
   decide(state: unknown, questions: Record<string, Question>): Promise<Record<string, string | number>>
 }
 
@@ -33,7 +38,7 @@ export function connect(openai: string, jev: string): Models {
     async generate(role, instructions, state, schema) {
       const { $schema, ...shape } = z.toJSONSchema(schema)
       const result = await post('https://api.openai.com/v1/responses', openai, {
-        model: role === 'terra' ? 'gpt-6.1-terra' : 'gpt-6-luna',
+        model: writers[role],
         store: false,
         instructions,
         input: JSON.stringify(state),

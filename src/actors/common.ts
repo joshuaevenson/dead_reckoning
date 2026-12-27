@@ -35,9 +35,12 @@ export const mechanic = z.object({
   })),
 })
 export const prompts = z.object({
+  world: z.string(),
   system: z.string(),
+  setup: z.string(),
   expand: z.string(),
-  voice: z.string(),
+  correspondence: z.string(),
+  escalation: z.string(),
   admiral: z.string(),
   chart: z.string(),
   chief: z.string(),
@@ -47,6 +50,13 @@ export const prompts = z.object({
   troops: z.string(),
   port: z.string(),
 })
+
+type Prompts = z.infer<typeof prompts>
+
+/** Pair public background with the role and only the sections relevant to this occasion. */
+export function prompt(text: Prompts, ...sections: (keyof Prompts)[]) {
+  return [text.world, ...sections.map(section => text[section])].join('\n\n')
+}
 
 export type Rule = z.infer<typeof mechanic>
 export type Role = 'human' | 'commander' | 'officer' | 'admiral' | 'chart' | 'chief' | 'aide'
@@ -75,15 +85,19 @@ export interface Dispatch {
   body: string
 }
 
-export interface Actor {
+interface Post {
   person: z.infer<typeof person>
-  role: Role
   fleet: string
   home: string
   inbox: Letter[]
   history: Letter[]
   memory: string
   circumstances: string[]
+  pending: Dispatch[]
+}
+
+export interface Officer extends Post {
+  role: 'officer'
   plan: z.infer<typeof mission>[]
   log: {
     hour: number
@@ -93,14 +107,15 @@ export interface Actor {
     strength: number
     engaged: boolean
   }[]
-  pending: Dispatch[]
   lastSignal?: string
 }
+
+export type Actor = Officer | (Post & { role: Exclude<Role, 'officer'> })
 
 export interface Campaign {
   name: string
   world: World
-  prompts: z.infer<typeof prompts>
+  prompts: Prompts
   actors: Record<string, Actor>
   player: string
   packets: Packet<Letter & { effect?: Rule['outcomes'][number] }>[]

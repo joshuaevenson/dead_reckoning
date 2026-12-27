@@ -4,7 +4,7 @@ import { collectArrivals, deliveryHour } from '../engine/communication.js'
 import type { Transfer } from '../engine/territory.js'
 import { observeFormation } from '../engine/visibility.js'
 import type { Models } from '../model.js'
-import { colleagues, type Actor, type Campaign, type Letter } from './common.js'
+import { colleagues, prompt, type Actor, type Campaign, type Letter } from './common.js'
 import { applyEffect } from './system.js'
 
 export const letterBody = z.object({ body: z.string() })
@@ -86,7 +86,7 @@ export async function reportTransfers(game: Campaign, changes: Transfer[], model
     for (const actor of Object.values(game.actors)) {
       if (actor.role !== 'human' && actor.role !== 'commander') continue
       if (actor.fleet !== change.owner && actor.fleet !== change.previous) continue
-      const { body } = await models.generate('luna', game.prompts.port, {
+      const { body } = await models.generate('character', prompt(game.prompts, 'correspondence', 'port'), {
         change,
         to: actor.person.name,
       }, letterBody)

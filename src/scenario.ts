@@ -1,7 +1,7 @@
-/** Terra turns a prose scenario into private actor briefs and initial physical dispositions. */
+/** The referee turns a prose scenario into private actor briefs and initial physical dispositions. */
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { mission, person, prompts, type Actor, type Campaign, type Role } from './actors/common.js'
+import { mission, person, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
 import { openingMail } from './actors/runtime.js'
 import { setCourse } from './engine/movement.js'
 import type { Models } from './model.js'
@@ -33,16 +33,29 @@ const opening = z.object({
   })),
 })
 
+/** Load the same role descriptions for a fresh campaign or a resumed one. */
+export function loadPrompts(actorYaml: string) {
+  return prompts.parse(parse(actorYaml))
+}
+
 /** Refuse impossible starting conditions before any officer writes or any save is replaced. */
 export async function createCampaign(universeYaml: string, actorYaml: string, scenario: string, models: Models) {
   const universe = chart.parse(parse(universeYaml))
-  const roles = prompts.parse(parse(actorYaml))
-  const setup = await models.generate('terra', roles.system, {
+  const roles = loadPrompts(actorYaml)
+  const setup = await models.generate('system', prompt(roles, 'system', 'setup'), {
     universe,
     scenario,
+    responsibilities: {
+      admiral: roles.admiral,
+      chart: roles.chart,
+      chief: roles.chief,
+      aide: roles.aide,
+      commander: roles.commander,
+      officer: roles.officer,
+    },
   }, opening)
   if (setup.fleets.length < 2 || new Set(setup.fleets.map(fleet => fleet.name)).size !== setup.fleets.length) {
-    throw new Error('Terra must provide distinct opposing fleets.')
+    throw new Error('The scenario needs distinct opposing fleets.')
   }
   const human = setup.fleets[0]!
   const game: Campaign = {
@@ -66,23 +79,27 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
     rules: [],
   }
   /** Bind each private brief to a unique address and an empty inbox. */
-  function register(profile: Actor['person'], role: Role, fleet = human) {
+  function register(profile: Actor['person'], role: Role, fleet = human, plan: Officer['plan'] = []) {
     if (!profile.name.trim() || profile.name in game.actors) throw new Error('Duplicate or empty actor name.')
-    const actor: Actor = {
+    const post = {
       person: profile,
-      role,
       fleet: fleet.name,
       home: fleet.depot,
       memory: '',
       inbox: [],
       history: [],
       circumstances: [],
-      plan: [],
-      log: [],
       pending: [],
     }
-    game.actors[profile.name] = actor
-    return actor
+    game.actors[profile.name] = role === 'officer' ? {
+      ...post,
+      role,
+      plan,
+      log: [],
+    } : {
+      ...post,
+      role,
+    }
   }
   for (const role of ['admiral', 'chart', 'chief', 'aide'] as const) register(setup[role], role)
   for (const fleet of setup.fleets) {
@@ -90,11 +107,10 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
     register(fleet.headquarters, fleet === human ? 'human' : 'commander', fleet)
     game.world.control[fleet.depot] = fleet.name
     for (const { person, start, supply, orders } of fleet.officers) {
-      const actor = register(person, 'officer', fleet)
+      register(person, 'officer', fleet, [orders])
       if (!Object.hasOwn(universe.locations, start) || !Object.hasOwn(universe.locations, orders.destination)) {
-        throw new Error('Terra placed a formation outside the chart.')
+        throw new Error('A starting formation or its destination is outside the chart.')
       }
-      actor.plan.push(orders)
       const { condition, ...course } = orders
       const formation = game.world.formations[person.name] = {
         faction: fleet.name,

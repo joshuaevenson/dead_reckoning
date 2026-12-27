@@ -3,7 +3,7 @@ import { existsSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
 import { stripVTControlCharacters } from 'node:util'
 import { loadModels } from './keys.js'
-import { createCampaign } from './scenario.js'
+import { createCampaign, loadPrompts } from './scenario.js'
 import { begin, catchUp, decode, type Session } from './session.js'
 import { Desk } from './terminal/desk.js'
 
@@ -32,6 +32,8 @@ function save(session: Session) {
 async function play() {
   if (!/^[a-z0-9-]+$/.test(scenario)) throw new Error('Use a scenario name such as ceres or iris.')
   let session = loadSession()
+  const actorYaml = readFileSync('data/actors.yaml', 'utf8')
+  if (session) session.campaign.prompts = loadPrompts(actorYaml)
   const prompt = readFileSync('data/scenarios/' + scenario + '.txt', 'utf8')
   console.log('Uses paid OpenAI and Jev calls for setup, correspondence and simulation, including catch-up.')
   const models = await loadModels()
@@ -40,7 +42,7 @@ async function play() {
     console.log('Preparing the theater and opening dispatches…')
     const campaign = await createCampaign(
       readFileSync('data/universe.yaml', 'utf8'),
-      readFileSync('data/actors.yaml', 'utf8'),
+      actorYaml,
       prompt,
       models,
     )

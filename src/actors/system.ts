@@ -1,14 +1,14 @@
-/** Terra designs persistent capabilities on escalation. Jev resolves individual uses. */
+/** The referee designs persistent capabilities on escalation. Local decisions resolve individual uses. */
 import type { z } from 'zod'
 import type { Models } from '../model.js'
-import { mechanic, type Actor, type Campaign, type escalation, type Rule } from './common.js'
+import { mechanic, prompt, type Actor, type Campaign, type escalation, type Rule } from './common.js'
 
 /** Register a data-only rule once and deliver its consequence privately, after the modeled delay. */
 export async function escalate(game: Campaign, source: Actor, request: z.infer<typeof escalation>, models: Models) {
   if (!request) return
   let rule = game.rules.find(item => item.fleet === source.fleet && item.name === request.rule)
   if (!rule) {
-    const design = await models.generate('terra', game.prompts.expand, {
+    const design = await models.generate('system', prompt(game.prompts, 'system', 'expand'), {
       source: source.person,
       memory: source.memory,
       circumstances: source.circumstances,
@@ -29,7 +29,7 @@ export async function escalate(game: Campaign, source: Actor, request: z.infer<t
     if (!rule.name.trim() || rule.outcomes.length < 2 || rule.outcomes.length > 5 ||
         rule.outcomes.some(outcome => !outcome.circumstance.trim()) ||
         !Object.hasOwn(game.actors, rule.recipient) || rule.delayHours < 0) {
-      throw new Error('Terra returned an unusable rule. No changes committed.')
+      throw new Error('The referee returned an unusable rule. No changes committed.')
     }
     game.rules.push(rule)
   }
