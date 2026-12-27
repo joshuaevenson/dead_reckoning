@@ -14,6 +14,7 @@ const headquarters = z.object({
 export const actorDefinition = z.discriminatedUnion('type', [
   headquarters.extend({
     type: z.literal('human'),
+    mandate: z.string().optional(),
   }),
   headquarters.extend({
     type: z.literal('ai'),
@@ -24,7 +25,7 @@ export const actorDefinition = z.discriminatedUnion('type', [
     type: z.literal('advisor'),
     id: identifier,
     headquarters: identifier,
-    specialty: z.enum(['intelligence', 'operations', 'supply']),
+    specialty: z.enum(['intelligence', 'chiefOfStaff', 'supply']),
     systemPrompt: z.string(),
   }),
   z.object({
@@ -50,6 +51,7 @@ export type Leaf = Extract<Definition, { type: 'leaf' }>
 export type Advisor = Extract<Definition, { type: 'advisor' }>
 
 export interface Order {
+  text?: string
   corps: string
   intent: 'secure' | 'scout' | 'return'
   target: string
@@ -63,6 +65,7 @@ export interface Dispatch extends Order {
 }
 
 export interface Report {
+  staff?: Record<string, string>
   corps: string
   observed: number
   received: number
@@ -72,14 +75,23 @@ export interface Report {
   cohesion: number
   supply: number
   contact: string
-  heldHours: number | null
   message: string
   acknowledged: number
   target: string
   intent: Order['intent']
 }
 
+export interface PortNotice {
+  type: 'port'
+  port: string
+  outcome: 'taken' | 'lost'
+  observed: number
+  received: number
+  reviewed: number
+}
+
 export type Message =
+  | PortNotice
   | {
       type: 'order'
       order: Dispatch
@@ -91,7 +103,6 @@ export type Message =
   | {
       type: 'observation'
       observation: Observation
-      heldHours: number | null
     }
   | {
       type: 'advice'
@@ -99,13 +110,13 @@ export type Message =
       text: string
     }
 
-export interface Actor {
-  receive(message: Message): void
+export interface Actor<T = Message> {
+  receive(message: T): void
   run(): void
 }
 
 /** Bind a saved inbox to a decision function. Delivery alone never triggers a decision. */
-export function createActor(inbox: Message[], decide: (batch: Message[]) => void): Actor {
+export function createActor<T = Message>(inbox: T[], decide: (batch: T[]) => void): Actor<T> {
   return {
     /** Queue unread mail for this post. */
     receive(message) {
@@ -119,6 +130,10 @@ export function createActor(inbox: Message[], decide: (batch: Message[]) => void
 }
 
 export interface HeadquartersState {
+  readCount?: number
+  transfers: PortNotice[]
+  notebook: Record<string, string>
+  nextNote: number
   definition: Headquarters
   inbox: Message[]
   history: Report[]

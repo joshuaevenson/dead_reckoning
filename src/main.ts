@@ -4,8 +4,9 @@ import { createInterface } from 'node:readline'
 import { playerBriefing } from './actors/human.js'
 import { createCampaign } from './scenario.js'
 import { begin, catchUp, decode } from './session.js'
-import { renderBriefing, renderReview } from './terminal/briefing.js'
-import { runCommand } from './terminal/commands.js'
+import { renderBriefing, renderNotebook } from './terminal/briefing.js'
+import { Desk } from './terminal/desk.js'
+import { configuredModel } from './model.js'
 
 const scenario = process.argv[2] ?? 'ceres'
 if (!/^[a-z0-9-]+$/.test(scenario)) throw new Error('Use a scenario name such as ceres or iris.')
@@ -41,52 +42,46 @@ function save() {
   renameSync(temporaryPath, savePath)
 }
 
-/** Summarize any reviews completed since the last visit. */
-function update() {
-  const before = session.campaign.world.hour
-  catchUp(session, Date.now())
-  if (session.campaign.world.hour > before) console.log(renderReview(playerBriefing(session.campaign), before))
-}
-
-/** Show the chart when entering or restarting a campaign. */
-function showCampaign() {
-  console.log(renderBriefing(playerBriefing(session.campaign), session.paused, true))
-}
-
-update()
-showCampaign()
-save()
+const desk = new Desk(configuredModel())
 const input = createInterface({
   input: process.stdin,
   output: process.stdout,
-  prompt: 'HQ › ',
 })
 
-/** Process each line once and preserve the current save if command parsing fails. */
-function handleLine(text: string) {
-  update()
-  const line = text.trim()
-  if (line.toLowerCase() === 'quit') {
-    input.close()
-    return
+/** Keep controls visible with the current page and leave piped transcripts readable. */
+function show(content: string) {
+  if (process.stdout.isTTY && process.stdin.isTTY && process.env.TERM !== 'dumb') {
+    process.stdout.cursorTo(0, 0)
+    process.stdout.clearScreenDown()
   }
-  try {
-    if (line.toLowerCase() === 'new campaign') {
-      session = begin(loadCampaign(scenario), Date.now())
-      showCampaign()
-    } else {
-      console.log(runCommand(session, line, Date.now()))
-    }
-  } catch (error) {
-    console.log(error instanceof Error ? error.message : String(error))
-  }
-  save()
+  const notes = renderNotebook(playerBriefing(session.campaign))
+  console.log([content, desk.controls(session), notes].filter(Boolean).join('\n\n'))
+  input.setPrompt(desk.prompt())
   input.prompt()
 }
 
-input.prompt()
-input.on('line', handleLine)
-input.on('close', () => {
+/** Serialize lines so an outstanding model call cannot race a confirmation. */
+catchUp(session, Date.now())
+save()
+show(renderBriefing(playerBriefing(session.campaign), session.paused))
+for await (const text of input) {
+  const line = text.trim()
+  catchUp(session, Date.now())
+  if (line.toLowerCase() === 'quit' || (desk.atHome() && line === '0')) {
+    input.close()
+    break
+  }
+  try {
+    if (desk.atHome() && line.toLowerCase() === 'new campaign') {
+      session = begin(loadCampaign(scenario), Date.now())
+      show(renderBriefing(playerBriefing(session.campaign), session.paused))
+    } else {
+      show(await desk.respond(session, line))
+    }
+  } catch (error) {
+    show(error instanceof Error ? error.message : String(error))
+  }
   save()
-  console.log('Saved to ' + savePath)
-})
+}
+save()
+console.log('Saved to ' + savePath)

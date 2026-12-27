@@ -2,6 +2,7 @@
 import { collectArrivals, deliveryHour, type Packet } from '../engine/communication.js'
 import { setCourse } from '../engine/movement.js'
 import { observeFormation } from '../engine/visibility.js'
+import type { Transfer } from '../engine/territory.js'
 import type { World } from '../engine/world.js'
 import { advisorActor, planOrders } from './ai.js'
 import {
@@ -17,7 +18,31 @@ export interface Network {
   packets: Packet<Message>[]
 }
 
-const reviewHours = 0.5
+export const reviewHours = 0.5
+
+/** The port sends a courier to the occupying fleet and a last dispatch to the displaced one. */
+export function reportTransfers(world: World, network: Network, changes: Transfer[]) {
+  for (const change of changes) {
+    for (const post of network.headquarters) {
+      const { id, location } = post.definition
+      if (id !== change.previous && id !== change.owner) continue
+      const ports = world.universe.locations
+      const arrives = deliveryHour(change.hour, ports[change.port]!, ports[location]!)
+      network.packets.push({
+        recipient: id,
+        arrives,
+        payload: {
+          type: 'port',
+          port: change.port,
+          outcome: id === change.owner ? 'taken' : 'lost',
+          observed: change.hour,
+          received: arrives,
+          reviewed: arrives,
+        },
+      })
+    }
+  }
+}
 
 /** Resolve a post by its scenario ID. */
 export function findHeadquarters(network: Network, id: string) {
@@ -102,11 +127,20 @@ function bindHeadquarters(world: World, network: Network, headquarters: Headquar
   const roster = subordinates(network, headquarters).map(leaf => leaf.definition)
   const general = createActor(headquarters.inbox, batch => {
     for (const message of batch) {
+      if (message.type === 'port') headquarters.transfers.push({
+        ...message,
+        reviewed: world.hour,
+      })
       if (message.type === 'advice') headquarters.advice[message.author] = message.text
       if (message.type === 'report') headquarters.history.push({
         ...message.report,
         reviewed: world.hour,
       })
+    }
+    // File the staff's assessment with the last letter of this sitting.
+    const last = headquarters.history.at(-1)
+    if (last && headquarters.definition.type === 'human' && batch.some(message => message.type === 'advice')) {
+      last.staff = { ...headquarters.advice }
     }
     const reports = batch.filter(message => message.type === 'report')
     if (!reports.length) return
@@ -133,7 +167,7 @@ function planWatch(world: World, network: Network, headquarters: HeadquartersSta
 }
 
 /** Bind runtime behavior to saved inboxes. Review before delivering the current step's mail. */
-export function runActors(world: World, network: Network, objective: string, occupation: Record<string, number>) {
+export function runActors(world: World, network: Network, objective: string) {
   const reviewDue = world.hour % reviewHours === 0
   const arrivals = collectArrivals(network.packets, world.hour)
   if (!reviewDue && !arrivals.length) return
@@ -153,7 +187,6 @@ export function runActors(world: World, network: Network, objective: string, occ
       actor.receive({
         type: 'observation',
         observation,
-        heldHours: observation.location === objective ? occupation[formation.faction] ?? 0 : null,
       })
       actor.run()
     }

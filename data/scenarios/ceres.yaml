@@ -1,13 +1,15 @@
 name: The Ceres crossing
 objective:
   location: Ceres
-  holdHours: 18
-  deadlineHours: 72
 
 actors:
   - id: blue
     type: human
     name: Vesta Expedition
+    mandate: >-
+      General, our transports out of Vesta depend on the crossing at Ceres.
+      Word has reached me that the Titan Fleet intends to take it.
+      Bring your corps together there and keep the passage open.
     location: Vesta
     couriers: 3
   - id: red
@@ -26,7 +28,7 @@ actors:
   - id: operations
     type: advisor
     headquarters: blue
-    specialty: operations
+    specialty: chiefOfStaff
     systemPrompt: Consider when to commit the reserve.
   - id: supply
     type: advisor

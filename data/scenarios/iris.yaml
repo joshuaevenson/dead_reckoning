@@ -1,13 +1,15 @@
 name: The Iris relief
 objective:
   location: Iris
-  holdHours: 12
-  deadlineHours: 48
 
 actors:
   - id: west
     type: human
     name: Western Patrol
+    mandate: >-
+      General, the Eastern Patrol is bearing down on Iris. Vale's stores are
+      running low. Relieve the garrison and keep the northern approach to
+      Vesta in our hands.
     location: Vesta
     couriers: 2
   - id: east
@@ -22,6 +24,11 @@ actors:
     headquarters: west
     specialty: intelligence
     systemPrompt: Compare sightings around Iris.
+  - id: operations
+    type: advisor
+    headquarters: west
+    specialty: chiefOfStaff
+    systemPrompt: Explain the supply limit and when to relieve the garrison.
   - id: vale
     type: leaf
     name: Vale

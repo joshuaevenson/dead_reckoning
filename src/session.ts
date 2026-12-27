@@ -2,7 +2,7 @@
 import { advanceSimulation, type Campaign } from './simulation.js'
 import { stepHours } from './engine/world.js'
 
-const saveVersion = 3
+const saveVersion = 4
 
 export interface Session {
   version: typeof saveVersion
