@@ -1,7 +1,12 @@
 /** Draw the fixed chart with friendly labels from the latest reviewed fixes only. */
 import type { Briefing } from '../actors/human.js'
 import { locationAt, nearestSector, type Point, type Universe } from '../engine/world.js'
-import { duration, estimateOrder } from '../actors/estimates.js'
+import { estimateOrder } from '../actors/human.js'
+
+/** Keep fractional travel estimates legible on the chart. */
+function duration(hours: number) {
+  return hours + 'h'
+}
 
 /** Describe a known fix relative to the closest charted port. */
 export function describePosition(universe: Universe, position: Point) {
@@ -35,15 +40,14 @@ export function renderMap(view: Briefing, enclosure = false) {
   for (const [name, position] of Object.entries(locations)) {
     let symbol = '◇'
     if (name === view.depot) symbol = '◆'
-    if (name === view.objective.location) symbol = '◎'
     const notice = view.ports[name]
-    const flag = notice ? (notice.outcome === 'taken' ? ' +' : ' −') : ''
+    const flag = notice ? (notice.ours ? ' +' : ' −') : ''
     label(position, symbol + ' ' + name + flag)
-    const present = Object.values(view.latest).filter(report => locationAt(view.universe, report.position) === name)
-    label(position, present.map(report => report.corps).join(' '), 1)
+    const present = Object.entries(view.latest).filter(([, report]) => locationAt(view.universe, report.position) === name)
+    label(position, present.map(([name]) => name).join(' '), 1)
   }
   return [
-    'THEATER    ◆ Home depot     ◎ Objective     ╱ Fast corridor',
+    'THEATER    ◆ Home depot     ╱ Fast corridor',
     ...grid.map(row => row.join('').trimEnd()).filter(row => !enclosure || row),
     ...(Object.keys(view.ports).length ? ['Port dispatches    + Ours    − Enemy    Unmarked ports have no dispatch.'] : []),
     enclosure ? '' : 'Only reported ports are shown. Check your desk for corps in transit.',
@@ -61,6 +65,5 @@ export function renderRoute(view: Briefing, callsign: string, target: string, di
     `  Courier and review ${duration(delay)} + march ${duration(march)} = ${duration(arrival - view.hour)} from now.`,
     report.observed === view.hour ? '  Assumes a clear route.' : `  Based on a report ${duration(view.hour - report.observed)} old. Fighting can delay arrival.`,
   ]
-  if (report.status === 'retiring' || report.status === 'refitting') lines.push('  This corps may decline until it has refitted.')
   return lines.join('\n')
 }

@@ -1,169 +1,142 @@
-/** Vocabulary shared by human and automated actors. Inboxes are plain saveable data. */
+/** Serializable actors and correspondence. Model clients and credentials never enter a game. */
 import { z } from 'zod'
+import type { Packet } from '../engine/communication.js'
+import type { Command, World } from '../engine/world.js'
 import type { Observation } from '../engine/visibility.js'
-import type { Point } from '../engine/world.js'
 
-const identifier = z.string().regex(/^[A-Za-z0-9_-]+$/)
-const headquarters = z.object({
-  id: identifier,
+export const person = z.object({
   name: z.string(),
-  location: identifier,
-  couriers: z.int().positive(),
+  personality: z.string(),
+  knowledge: z.string(),
+})
+export const mission = z.object({
+  type: z.enum(['deploy', 'reconnoiter', 'withdraw']),
+  destination: z.string(),
+  forced: z.boolean(),
+  direct: z.boolean(),
+  condition: z.string(),
+})
+export const escalation = z.object({
+  request: z.string(),
+  target: z.string(),
+  rule: z.string(),
+}).nullable()
+export const mechanic = z.object({
+  name: z.string(),
+  appliesTo: z.string(),
+  question: z.string(),
+  recipient: z.string(),
+  delayHours: z.number(),
+  outcomes: z.array(z.object({
+    description: z.string(),
+    circumstance: z.string(),
+    effect: z.enum(['none', 'cohesion', 'supply']),
+    amount: z.number(),
+  })),
+})
+export const prompts = z.object({
+  system: z.string(),
+  expand: z.string(),
+  voice: z.string(),
+  admiral: z.string(),
+  chart: z.string(),
+  chief: z.string(),
+  aide: z.string(),
+  officer: z.string(),
+  commander: z.string(),
+  troops: z.string(),
+  port: z.string(),
 })
 
-export const actorDefinition = z.discriminatedUnion('type', [
-  headquarters.extend({
-    type: z.literal('human'),
-    mandate: z.string().optional(),
-  }),
-  headquarters.extend({
-    type: z.literal('ai'),
-    systemPrompt: z.string(),
-    planningHours: z.int().positive(),
-  }),
-  z.object({
-    type: z.literal('advisor'),
-    id: identifier,
-    headquarters: identifier,
-    specialty: z.enum(['intelligence', 'chiefOfStaff', 'supply']),
-    systemPrompt: z.string(),
-  }),
-  z.object({
-    type: z.literal('leaf'),
-    id: identifier,
-    name: z.string(),
-    headquarters: identifier,
-    callsign: identifier,
-    systemPrompt: z.string(),
-    start: identifier,
-    destination: identifier.optional(),
-    supply: z.number().min(0).max(48).default(48),
-    cohesion: z.number().min(0).max(100).default(100),
-    reserve: z.boolean().default(false),
-    availableAfterHours: z.number().nonnegative().default(0),
-    withdrawAtCohesion: z.number().min(0).max(100).default(28),
-  }),
-])
-
-export type Definition = z.infer<typeof actorDefinition>
-export type Headquarters = Extract<Definition, { type: 'human' | 'ai' }>
-export type Leaf = Extract<Definition, { type: 'leaf' }>
-export type Advisor = Extract<Definition, { type: 'advisor' }>
-
-export interface Order {
-  text?: string
-  corps: string
-  intent: 'secure' | 'scout' | 'return'
-  target: string
-  forced: boolean
-  direct: boolean
+export type Rule = z.infer<typeof mechanic>
+export type Role = 'human' | 'commander' | 'officer' | 'admiral' | 'chart' | 'chief' | 'aide'
+export interface Fix extends Observation {
+  course: Command
 }
 
-export interface Dispatch extends Order {
-  id: number
-  sent: number
-}
-
-export interface Report {
-  staff?: Record<string, string>
-  corps: string
-  observed: number
+export type Letter = {
+  from: string
+  to: string
+  written: number
   received: number
-  reviewed: number
-  position: Point
-  status: 'refitting' | 'retiring' | 'engaged' | 'marching' | 'holding'
-  cohesion: number
-  supply: number
-  contact: string
-  message: string
-  acknowledged: number
-  target: string
-  intent: Order['intent']
+  acknowledges?: number
+  body: string
+  context?: string
+} & (
+  | { type: 'letter' }
+  | { type: 'chart', chart: Record<string, Fix> }
+  | { type: 'report', fix: Fix }
+  | { type: 'port', port: string, owner: string }
+)
+
+export interface Dispatch {
+  to: string
+  written: number
+  body: string
 }
 
-export interface PortNotice {
-  type: 'port'
-  port: string
-  outcome: 'taken' | 'lost'
-  observed: number
-  received: number
-  reviewed: number
+export interface Actor {
+  person: z.infer<typeof person>
+  role: Role
+  fleet: string
+  home: string
+  inbox: Letter[]
+  history: Letter[]
+  memory: string
+  circumstances: string[]
+  plan: z.infer<typeof mission>[]
+  log: {
+    hour: number
+    location: string | null
+    action: string
+    course: Command
+    strength: number
+    engaged: boolean
+  }[]
+  pending: Dispatch[]
+  lastSignal?: string
 }
 
-export type Message =
-  | PortNotice
-  | {
-      type: 'order'
-      order: Dispatch
-    }
-  | {
-      type: 'report'
-      report: Report
-    }
-  | {
-      type: 'observation'
-      observation: Observation
-    }
-  | {
-      type: 'advice'
-      author: string
-      text: string
-    }
-
-export interface Actor<T = Message> {
-  receive(message: T): void
-  run(): void
+export interface Campaign {
+  name: string
+  world: World
+  prompts: z.infer<typeof prompts>
+  actors: Record<string, Actor>
+  player: string
+  packets: Packet<Letter & { effect?: Rule['outcomes'][number] }>[]
+  sent: Dispatch[]
+  couriers: number
+  rules: (Rule & { fleet: string })[]
+  notes: string[]
+  reminders: string[]
+  pinned: string
+  conversation: string[]
 }
 
-/** Bind a saved inbox to a decision function. Delivery alone never triggers a decision. */
-export function createActor<T = Message>(inbox: T[], decide: (batch: T[]) => void): Actor<T> {
+/** Give an actor only public geography, its own memory and messages it has actually read. */
+export function perspective(game: Campaign, actor: Actor) {
   return {
-    /** Queue unread mail for this post. */
-    receive(message) {
-      inbox.push(message)
-    },
-    /** Review a snapshot so replies cannot trigger recursive decisions. */
-    run() {
-      if (inbox.length) decide(inbox.splice(0))
-    },
+    person: actor.person,
+    fleet: actor.fleet,
+    home: actor.home,
+    chart: game.world.universe,
+    hour: game.world.hour,
+    memory: actor.memory,
+    circumstances: actor.circumstances,
+    correspondence: actor.history.slice(-6),
+    capabilities: game.rules.filter(rule => rule.fleet === actor.fleet).map(rule => ({
+      name: rule.name,
+      appliesTo: rule.appliesTo,
+    })),
   }
 }
 
-export interface HeadquartersState {
-  readCount?: number
-  transfers: PortNotice[]
-  notebook: Record<string, string>
-  nextNote: number
-  definition: Headquarters
-  inbox: Message[]
-  history: Report[]
-  orders: Dispatch[]
-  notes: Record<string, string>
-  advice: Record<string, string>
+/** Address only posts in this actor's own chain of command. */
+export function colleagues(game: Campaign, actor: Actor) {
+  return Object.values(game.actors).filter(other => other.fleet === actor.fleet && other !== actor)
 }
 
-export interface LeafState {
-  definition: Leaf
-  inbox: Message[]
-  mission: Order
-  acknowledged: number
-  retiring: boolean
-  notice?: string
-  lastReport: Report | null
-}
-
-/** Find the freshest observation per formation even when packets arrive out of order. */
-export function latestReports(history: Report[]) {
-  const latest: Record<string, Report> = Object.create(null)
-  for (const report of history) {
-    const previous = latest[report.corps]
-    if (!previous || previous.observed <= report.observed) latest[report.corps] = report
-  }
-  return latest
-}
-
-/** Orders consume a courier until the corresponding acknowledgement is reviewed. */
-export function outstandingOrders(headquarters: HeadquartersState) {
-  const latest = latestReports(headquarters.history)
-  return headquarters.orders.filter(order => order.id > (latest[order.corps]?.acknowledged ?? 0))
+/** The human headquarters and its aide share a desk, not the simulation's hidden state. */
+export function player(game: Campaign) {
+  return game.actors[game.player]!
 }

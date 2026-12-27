@@ -1,204 +1,186 @@
-/** Wire actor inboxes to couriers and give each leaf access to its own formation only. */
-import { collectArrivals, deliveryHour, type Packet } from '../engine/communication.js'
+/** Luna reads mail in character. Jev handles local decisions between dispatches. */
+import { z } from 'zod'
 import { setCourse } from '../engine/movement.js'
-import { observeFormation } from '../engine/visibility.js'
-import type { Transfer } from '../engine/territory.js'
-import type { World } from '../engine/world.js'
-import { advisorActor, planOrders } from './ai.js'
-import {
-  createActor, outstandingOrders,
-  type Actor, type Advisor, type Dispatch, type HeadquartersState, type LeafState, type Message, type Order,
-} from './common.js'
-import { applyStandingOrders, leafActor } from './leaf.js'
+import type { Models } from '../model.js'
+import { colleagues, escalation, mission, perspective, player, type Actor, type Campaign, type Fix } from './common.js'
+import { deliver, fileMail, fix, letterBody, reply, send } from './mail.js'
+import { escalate } from './system.js'
 
-export interface Network {
-  headquarters: HeadquartersState[]
-  leaves: LeafState[]
-  advisors: Advisor[]
-  packets: Packet<Message>[]
+const response = letterBody.extend({
+  memory: z.string(),
+  escalation,
+})
+const fieldResponse = response.extend({ plan: z.array(mission) })
+const instructions = z.object({
+  memory: z.string(),
+  letters: z.array(letterBody.extend({ to: z.string() })),
+  escalation,
+})
+
+/** Enclose each side's starting dispositions with its own chart only. */
+function dispositions(game: Campaign, general: Actor) {
+  const officers = colleagues(game, general).filter(actor => actor.role === 'officer')
+  return Object.fromEntries(officers.map(actor => [actor.person.name, fix(game, actor)]))
 }
 
-export const reviewHours = 0.5
-
-/** The port sends a courier to the occupying fleet and a last dispatch to the displaced one. */
-export function reportTransfers(world: World, network: Network, changes: Transfer[]) {
-  for (const change of changes) {
-    for (const post of network.headquarters) {
-      const { id, location } = post.definition
-      if (id !== change.previous && id !== change.owner) continue
-      const ports = world.universe.locations
-      const arrives = deliveryHour(change.hour, ports[change.port]!, ports[location]!)
-      network.packets.push({
-        recipient: id,
-        arrives,
-        payload: {
-          type: 'port',
-          port: change.port,
-          outcome: id === change.owner ? 'taken' : 'lost',
-          observed: change.hour,
-          received: arrives,
-          reviewed: arrives,
-        },
-      })
+/** Staff write their first dispatches from Terra's separate briefs. */
+export async function openingMail(game: Campaign, models: Models) {
+  const general = player(game)
+  const chart = dispositions(game, general)
+  const staff = ['admiral', 'chart', 'chief'] as const
+  general.inbox = await Promise.all(staff.map(async role => {
+    const actor = colleagues(game, general).find(person => person.role === role)!
+    const { body } = await models.generate('luna', game.prompts.voice + ' ' + game.prompts[role], {
+      ...perspective(game, actor),
+      to: game.player,
+      dispositions: role === 'admiral' ? undefined : chart,
+    }, letterBody)
+    return {
+      ...(role === 'chart' ? {
+        type: 'chart' as const,
+        chart,
+      } : { type: 'letter' as const }),
+      from: actor.person.name,
+      to: game.player,
+      written: 0,
+      received: 0,
+      body,
     }
+  }))
+  for (const enemy of Object.values(game.actors).filter(actor => actor.role === 'commander')) {
+    enemy.history.push({
+      type: 'chart',
+      chart: dispositions(game, enemy),
+      from: enemy.fleet,
+      to: enemy.person.name,
+      written: 0,
+      received: 0,
+      body: enemy.person.knowledge,
+    })
   }
 }
 
-/** Resolve a post by its scenario ID. */
-export function findHeadquarters(network: Network, id: string) {
-  const headquarters = network.headquarters.find(post => post.definition.id === id)
-  if (!headquarters) throw new Error('Unknown headquarters ' + id)
-  return headquarters
-}
-
-/** Return only the callsigns and posts serving one headquarters. */
-export function subordinates(network: Network, headquarters: HeadquartersState) {
-  return network.leaves.filter(leaf => leaf.definition.headquarters === headquarters.definition.id)
-}
-
-/** Route human and automated dispatches through the same limited courier service. */
-export function sendOrder(world: World, network: Network, headquarters: HeadquartersState, order: Order) {
-  const recipient = subordinates(network, headquarters).find(leaf => leaf.definition.callsign === order.corps)
-  if (!recipient) throw new Error('Unknown callsign ' + order.corps)
-  const pending = outstandingOrders(headquarters)
-  if (pending.length >= headquarters.definition.couriers) throw new Error('All packets are away. Wait for an acknowledgement.')
-  if (pending.some(packet => packet.corps === order.corps)) throw new Error('A packet to this corps is still outstanding.')
-  if (!Object.hasOwn(world.universe.locations, order.target)) throw new Error('Unknown destination.')
-  const dispatch: Dispatch = {
-    ...order,
-    id: headquarters.orders.length + 1,
-    sent: world.hour,
+/** Batch the general's incoming mail and constrain outgoing orders to available couriers. */
+async function command(game: Campaign, actor: Actor, models: Models) {
+  const incoming = actor.inbox.slice()
+  fileMail(actor)
+  const available = colleagues(game, actor).filter(other => other.role === 'officer' &&
+    !actor.pending.some(order => order.to === other.person.name)).map(other => other.person.name)
+  const result = await models.generate('luna', game.prompts.voice + ' ' + game.prompts.commander, {
+    ...perspective(game, actor),
+    incoming,
+    available,
+    pending: actor.pending,
+    couriers: game.couriers - actor.pending.length,
+  }, instructions)
+  actor.memory = result.memory
+  for (const letter of result.letters) {
+    if (!available.includes(letter.to) || !letter.body.trim() || actor.pending.length === game.couriers) continue
+    send(game, actor, letter.to, letter.body)
+    available.splice(available.indexOf(letter.to), 1)
   }
-  const origin = world.universe.locations[headquarters.definition.location]!
-  const destination = world.formations[recipient.definition.id]!.position
-  headquarters.orders.push(dispatch)
-  network.packets.push({
-    recipient: recipient.definition.id,
-    arrives: deliveryHour(world.hour, origin, destination),
-    payload: {
-      type: 'order',
-      order: dispatch,
+  await escalate(game, actor, result.escalation, models)
+}
+
+/** Read a batch of mail or write a requested field report. Only a field officer can issue a course. */
+async function compose(game: Campaign, actor: Actor, models: Models, observation?: Fix) {
+  if (actor.role === 'human') throw new Error('The player writes their own correspondence.')
+  const state = {
+    ...perspective(game, actor),
+    incoming: actor.inbox,
+    observation,
+    plan: actor.plan,
+    recentActions: actor.log,
+  }
+  const prompt = game.prompts.voice + ' ' + game.prompts[actor.role]
+  const result: z.infer<typeof response> & { plan?: Actor['plan'] } = await models.generate(
+    'luna', prompt, state, observation ? fieldResponse : response,
+  )
+  if (result.plan?.length) {
+    if (result.plan.some(item => !Object.hasOwn(game.world.universe.locations, item.destination))) {
+      throw new Error('An officer proposed an uncharted destination.')
+    }
+    actor.plan = result.plan
+  }
+  actor.memory = result.memory
+  await escalate(game, actor, result.escalation, models)
+  return result.body
+}
+
+/** Ask Jev for an action only on changed local conditions, new orders or a watch in battle. */
+async function watch(game: Campaign, actor: Actor, models: Models) {
+  const observation = fix(game, actor)
+  const { engaged, location, strength, sectors, supply, closeContact, factions } = observation
+  const signal = JSON.stringify([location, engaged, strength, sectors, factions, closeContact, Math.floor(supply / 12)])
+  const mail = actor.inbox.length > 0
+  if (!mail && signal === actor.lastSignal && game.world.hour % (engaged ? 1 : 4)) return
+  const answer = mail ? await compose(game, actor, models, observation) : undefined
+  const previousSignal = actor.lastSignal
+  actor.lastSignal = signal
+  const criteria: Record<string, string> = {
+    continue: 'Maintain course or remain on station',
+    withdraw: 'Disengage and return to the depot',
+  }
+  for (const [index, task] of actor.plan.entries()) criteria['task' + index] = JSON.stringify(task)
+  const choice = await models.decide({
+    officer: actor.person,
+    memory: actor.memory,
+    circumstances: actor.circumstances,
+    recentActions: actor.log,
+    previousSignal,
+    observation,
+    home: actor.home,
+    ordersReceived: mail,
+  }, {
+    action: {
+      type: 'choice',
+      instructions: game.prompts.troops,
+      criteria,
+    },
+    report: {
+      type: 'noul',
+      instructions: 'A significant development since the last report warrants notifying headquarters now.',
     },
   })
-  return dispatch.id
-}
-
-/** Let each post enforce standing instructions without opening newly delivered mail. */
-export function followStandingOrders(world: World, network: Network) {
-  for (const leaf of network.leaves) {
-    const formation = world.formations[leaf.definition.id]!
-    const command = applyStandingOrders(leaf, observeFormation(world, formation), formation.depot)
-    if (command) setCourse(world.universe, formation, command)
-  }
-}
-
-/** Bind local sensors, one asset and the return courier to a leaf. */
-function bindLeaf(world: World, network: Network, leaf: LeafState, headquarters: Actor) {
-  const formation = world.formations[leaf.definition.id]!
-  return leafActor(leaf, formation.depot,
-    command => setCourse(world.universe, formation, command),
-    report => {
-      // Opening dispositions are already known when the clock starts.
-      if (world.hour === 0) {
-        headquarters.receive({
-          type: 'report',
-          report,
-        })
-        return
-      }
-      const home = world.universe.locations[formation.depot]!
-      const arrives = deliveryHour(world.hour, formation.position, home)
-      network.packets.push({
-        recipient: leaf.definition.headquarters,
-        arrives,
-        payload: {
-          type: 'report',
-          report: {
-            ...report,
-            received: arrives,
-          },
-        },
+  const action = String(choice.action)
+  if (action !== 'continue') {
+    const formation = game.world.formations[actor.person.name]!
+    if (action === 'withdraw') {
+      setCourse(game.world.universe, formation, {
+        type: 'withdraw',
+        destination: actor.home,
+        direct: false,
+        forced: false,
       })
-    })
-}
-
-/** Route incoming reports through the local staff, keeping advice out of the engine. */
-function bindHeadquarters(world: World, network: Network, headquarters: HeadquartersState, objective: string) {
-  const roster = subordinates(network, headquarters).map(leaf => leaf.definition)
-  const general = createActor(headquarters.inbox, batch => {
-    for (const message of batch) {
-      if (message.type === 'port') headquarters.transfers.push({
-        ...message,
-        reviewed: world.hour,
-      })
-      if (message.type === 'advice') headquarters.advice[message.author] = message.text
-      if (message.type === 'report') headquarters.history.push({
-        ...message.report,
-        reviewed: world.hour,
-      })
+    } else {
+      const { condition, ...course } = actor.plan[Number(action.slice(4))]!
+      setCourse(game.world.universe, formation, course)
     }
-    // File the staff's assessment with the last letter of this sitting.
-    const last = headquarters.history.at(-1)
-    if (last && headquarters.definition.type === 'human' && batch.some(message => message.type === 'advice')) {
-      last.staff = { ...headquarters.advice }
-    }
-    const reports = batch.filter(message => message.type === 'report')
-    if (!reports.length) return
-    for (const advisor of network.advisors) {
-      if (advisor.headquarters !== headquarters.definition.id) continue
-      const actor = advisorActor(advisor, headquarters, roster, world.hour, objective, general.receive)
-      for (const message of reports) actor.receive(message)
-      actor.run()
-    }
-  })
-  return general
-}
-
-/** Automated commanders plan once per watch when new reports are available. */
-function planWatch(world: World, network: Network, headquarters: HeadquartersState, objective: string) {
-  const { definition } = headquarters
-  if (definition.type !== 'ai' || world.hour % definition.planningHours !== 0) return
-  const last = headquarters.history.at(-1)
-  if (!last || last.reviewed <= world.hour - definition.planningHours) return
-  const roster = subordinates(network, headquarters).map(leaf => leaf.definition)
-  for (const order of planOrders(headquarters, roster, world.hour, objective)) {
-    sendOrder(world, network, headquarters, order)
+  }
+  actor.log = [...actor.log.slice(-5), {
+    hour: game.world.hour,
+    location,
+    action,
+    course: game.world.formations[actor.person.name]!.course,
+    strength,
+    engaged,
+  }]
+  if (answer !== undefined || Number(choice.report) >= 0.7) {
+    reply(game, actor, answer ?? await compose(game, actor, models, fix(game, actor)))
   }
 }
 
-/** Bind runtime behavior to saved inboxes. Review before delivering the current step's mail. */
-export function runActors(world: World, network: Network, objective: string) {
-  const reviewDue = world.hour % reviewHours === 0
-  const arrivals = collectArrivals(network.packets, world.hour)
-  if (!reviewDue && !arrivals.length) return
-  const posts = new Map<string, Actor>()
-  for (const headquarters of network.headquarters) {
-    posts.set(headquarters.definition.id, bindHeadquarters(world, network, headquarters, objective))
-  }
-  for (const leaf of network.leaves) {
-    const general = posts.get(leaf.definition.headquarters)!
-    posts.set(leaf.definition.id, bindLeaf(world, network, leaf, general))
-  }
-  if (reviewDue) {
-    for (const leaf of network.leaves) {
-      const actor = posts.get(leaf.definition.id)!
-      const formation = world.formations[leaf.definition.id]!
-      const observation = observeFormation(world, formation)
-      actor.receive({
-        type: 'observation',
-        observation,
-      })
-      actor.run()
-    }
-    for (const headquarters of network.headquarters) {
-      const general = posts.get(headquarters.definition.id)!
-      general.run()
-      // Local advisors can respond in the same sitting.
-      if (headquarters.inbox.length) general.run()
-      planWatch(world, network, headquarters, objective)
+/** Review at intervals before delivery, so a newly arrived letter always waits. */
+export async function runActors(game: Campaign, models: Models) {
+  if (game.world.hour % 0.5 === 0) {
+    const actors = Object.values(game.actors)
+    await Promise.all(actors.filter(actor => actor.role === 'officer').map(actor => watch(game, actor, models)))
+    for (const actor of actors) {
+      if (!actor.inbox.length || actor.role === 'human' || actor.role === 'officer') continue
+      if (actor.role === 'commander') {
+        if (game.world.hour % 4 === 0) await command(game, actor, models)
+      } else reply(game, actor, await compose(game, actor, models))
     }
   }
-  for (const packet of arrivals) {
-    posts.get(packet.recipient)!.receive(packet.payload)
-  }
+  deliver(game)
 }

@@ -1,139 +1,120 @@
-/** The player's interface exposes only reviewed correspondence and the public chart. */
-import type { Campaign } from '../simulation.js'
-import { latestReports, type Order, type PortNotice, type Report } from './common.js'
-import { tellAide } from './notebook.js'
-import { sendOrder, subordinates } from './runtime.js'
+/** The aide works from the same sealed correspondence and known chart as the human. */
+import { z } from 'zod'
+import { deliveryHour } from '../engine/communication.js'
+import { estimateHours, planRoute } from '../engine/movement.js'
+import type { Models } from '../model.js'
+import { colleagues, escalation, perspective, player, type Campaign, type Fix, type Letter } from './common.js'
+import { fileMail, send } from './mail.js'
+import { escalate } from './system.js'
 
-/** Find the human post configured by the scenario. */
-function player(campaign: Campaign) {
-  const players = campaign.network.headquarters.filter(post => post.definition.type === 'human')
-  if (players.length !== 1) throw new Error('A terminal scenario needs exactly one human headquarters.')
-  return players[0]!
-}
+const annotation = z.object({
+  text: z.string(),
+  notes: z.array(z.string()),
+  reminder: z.string().nullable(),
+})
 
-/** The chart replaces the opening fixes. Orders and the staff letter complete the opening mail. */
-export const openingLetters = 3
-
-/** Open the next letter or revisit an earlier one without marking any intervening mail read. */
-export function openLetter(campaign: Campaign, index: number) {
-  const post = player(campaign)
-  const read = post.readCount ?? 0
-  const count = openingLetters + post.history.filter(report => report.reviewed > 0).length + post.transfers.length
-  if (!Number.isInteger(index) || index < 0 || index > read || index >= count) throw new Error('No such letter.')
-  if (index < read) return
-  post.readCount = index + 1
-  tellAide(post, {
-    type: 'opened',
-    view: playerBriefing(campaign),
-  })
-}
-
-/** Only opened correspondence can inform the desk, questions or notes. */
-export function playerBriefing(campaign: Campaign, opening = false) {
-  const headquarters = player(campaign)
-  const roster = subordinates(campaign.network, headquarters).map(({ definition }) => ({
-    callsign: definition.callsign,
-    name: definition.name,
-    reserve: definition.reserve,
-  }))
-  const readCount = headquarters.readCount ?? 0
-  const first = headquarters.history.filter(report => report.reviewed === 0)
-  const arrived = [...headquarters.history.slice(first.length), ...headquarters.transfers]
-    .sort((a, b) => a.reviewed - b.reviewed)
-  const opened = opening ? 0 : Math.max(0, readCount - openingLetters)
-  const mail = arrived.slice(0, opened)
-  const ports: Record<string, PortNotice> = {}
-  for (const item of mail) {
-    if (!('type' in item)) continue
-    const previous = ports[item.port]
-    if (!previous || previous.observed <= item.observed) ports[item.port] = item
+/** Project only opened attachments, even if newer reports are waiting on the desk. */
+export function playerBriefing(game: Campaign) {
+  const general = player(game)
+  const latest: Record<string, Fix> = {}
+  const ports: Record<string, { written: number, ours: boolean }> = {}
+  for (const letter of general.history) {
+    if (letter.type === 'port' && (ports[letter.port]?.written ?? -1) <= letter.written) {
+      ports[letter.port] = {
+        written: letter.written,
+        ours: letter.owner === general.fleet,
+      }
+    }
+    if (letter.type === 'chart') Object.assign(latest, letter.chart)
+    if (letter.type === 'report' && (latest[letter.from]?.observed ?? -1) <= letter.fix.observed) {
+      latest[letter.from] = letter.fix
+    }
   }
-  const history = readCount < 2 ? [] : [...first, ...mail.filter((item): item is Report => 'corps' in item)]
-  const latest = latestReports(history)
-  const orders = opening ? [] : headquarters.orders
-  const advice: Record<string, string> = readCount < openingLetters ? {} : [...history].reverse().find(report => report.staff)?.staff ?? {}
-  const { definition } = headquarters
-  return structuredClone({
-    name: campaign.name,
-    objective: campaign.objective,
-    hour: opening ? 0 : campaign.world.hour,
-    readCount,
-    letterCount: openingLetters + arrived.length,
-    universe: campaign.world.universe,
-    mail,
-    ports,
-    faction: headquarters.definition.id,
-    depot: headquarters.definition.location,
-    couriers: headquarters.definition.couriers,
-    roster,
-    history,
+  return {
+    name: game.name,
+    hour: game.world.hour,
+    depot: general.home,
+    universe: game.world.universe,
     latest,
-    mandate: definition.type === 'human' ? definition.mandate : undefined,
-    orders,
-    pending: orders.filter(order => order.id > (latest[order.corps]?.acknowledged ?? 0)),
-    advice,
-    notebook: headquarters.notebook,
-    notes: opening ? {} : headquarters.notes,
-  })
+    ports,
+    history: general.history,
+    unread: general.inbox.length,
+    sent: game.sent,
+    couriers: game.couriers - general.pending.length,
+    contacts: colleagues(game, general).filter(actor => actor.role !== 'aide').map(actor => ({
+      name: actor.person.name,
+      role: actor.role,
+      waiting: general.pending.some(order => order.to === actor.person.name),
+    })),
+    notes: game.notes,
+    reminders: game.reminders,
+    pinned: game.pinned,
+  }
 }
 
 export type Briefing = ReturnType<typeof playerBriefing>
 
-/** Give the aide a personal instruction without sending it to a model or courier. */
-export function instructAide(campaign: Campaign, instruction: string) {
-  const post = player(campaign)
-  const remove = instruction.match(/^forget\s+#?(\d+)$/i)
-  if (remove) {
-    tellAide(post, {
-      type: 'forget',
-      id: Number(remove[1]),
-    })
-    return 'Removed note #' + remove[1] + '.'
-  }
-  const match = instruction.match(/^(?:please )?(?:remember|make a note|take a note|record(?: a note)?|remind me|note)(?: that| to)?[,:]?\s+(.+)/i)
-  if (!match) return
-  tellAide(post, {
-    type: 'remember',
-    text: match[1]!.trim(),
-  })
-  return 'Recorded in your notebook.'
-}
-
-/** Keep one requested reminder beside the automatically maintained notes. */
-export function pinAnswer(campaign: Campaign, text: string) {
-  tellAide(player(campaign), {
-    type: 'pin',
-    text,
-  })
-}
-
-/** Refresh the aide's time estimates after a watch, using only opened correspondence. */
-export function updateEstimates(campaign: Campaign) {
-  for (const post of campaign.network.headquarters) {
-    if (post.definition.type !== 'human' || !post.readCount) continue
-    tellAide(post, {
-      type: 'clock',
-      view: playerBriefing(campaign),
-    })
+/** Estimate reinforcement times using only a reported fix and the public routes. */
+export function estimateOrder(view: Briefing, name: string, target: string, direct = false, forced = false) {
+  const start = view.latest[name]!.position
+  const arrives = deliveryHour(view.hour, view.universe.locations[view.depot]!, start)
+  const delay = Math.floor(arrives * 2) / 2 + 0.5 - view.hour
+  const legs = planRoute(view.universe, start, target, direct)
+  const march = estimateHours(view.universe, start, legs, forced)
+  return {
+    start,
+    legs,
+    delay,
+    march,
+    arrival: view.hour + delay + march,
   }
 }
 
-/** Submit an order on behalf of the human post without revealing delivery time. */
-export function sendPlayerOrder(campaign: Campaign, order: Order) {
-  const post = player(campaign)
-  const number = sendOrder(campaign.world, campaign.network, post, order)
-  tellAide(post, {
-    type: 'sent',
-    view: playerBriefing(campaign),
-  })
-  return number
+/** Annotate once per opening. Only a direct request from the general can commission new work. */
+async function consult(game: Campaign, models: Models, letter?: Letter, question?: string) {
+  const aide = colleagues(game, player(game)).find(actor => actor.role === 'aide')!
+  const view = playerBriefing(game)
+  const state = {
+    ...perspective(game, aide),
+    letter,
+    question,
+    notes: view.notes,
+    reminders: view.reminders,
+    pinned: view.pinned,
+    chartFixes: view.latest,
+    portReports: view.ports,
+    contacts: view.contacts,
+    recentMail: view.history.slice(-4),
+    sent: view.sent.slice(-4),
+    conversation: game.conversation,
+  }
+  const prompt = game.prompts.voice + ' ' + game.prompts.aide
+  const result: z.infer<typeof annotation> & { escalation?: z.infer<typeof escalation> } =
+    await models.generate('luna', prompt, state, question ? annotation.extend({ escalation }) : annotation)
+  if (question) {
+    await escalate(game, aide, result.escalation ?? null, models)
+    if (result.reminder) game.reminders.push(result.reminder)
+    game.conversation = [...game.conversation.slice(-6), question, result.text]
+  }
+  game.notes = result.notes
+  return result.text
 }
 
-/** Keep personal notes about an officer with the human post. */
-export function recordNote(campaign: Campaign, callsign: string, text: string) {
-  tellAide(player(campaign), {
-    type: 'officer',
-    callsign,
-    text,
-  })
+/** Reading a sealed letter releases its courier and files the aide's notes beside it. */
+export async function readLetter(game: Campaign, index: number, models: Models) {
+  const general = player(game)
+  if (index !== general.history.length || !general.inbox.length) return
+  fileMail(general, 1)
+  const letter = general.history[index]!
+  letter.context = await consult(game, models, letter)
+}
+
+/** Take a question or an instruction in the context of the open page. */
+export function askAide(game: Campaign, question: string, index: number, models: Models) {
+  return consult(game, models, player(game).history[index], question)
+}
+
+/** Send exactly the words the player signed. */
+export function sign(game: Campaign, to: string, body: string) {
+  send(game, player(game), to, body)
 }

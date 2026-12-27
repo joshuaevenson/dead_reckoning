@@ -1,40 +1,72 @@
-/** Optional Chat Completions transport. Only explicitly configured sessions contact a model. */
-import type { Model } from './actors/assistant.js'
+/** Two providers, three roles. Credentials live only in these transport closures. */
+import { z } from 'zod'
 
-/** Keep the endpoint and credentials outside campaign files and redact transport failures. */
-export function configuredModel(): Model | undefined {
-  const { DR_AI_URL: url, DR_AI_MODEL: model, DR_AI_KEY: key } = process.env
-  if (!url || !model) return undefined
-  return async (instructions, request) => {
-    try {
-      const response = await fetch(url, {
-        method: 'POST',
-        redirect: 'error',
-        signal: AbortSignal.timeout(30000),
-        headers: {
-          'Content-Type': 'application/json',
-          ...(key ? { Authorization: 'Bearer ' + key } : {}),
+export type Question =
+  | { type: 'choice', instructions: string, criteria: Record<string, string> }
+  | { type: 'noul', instructions: string }
+  | { type: 'score', instructions: string, criteria: string[] }
+
+export interface Models {
+  generate<T extends z.ZodType>(role: 'terra' | 'luna', instructions: string, state: unknown, schema: T): Promise<z.output<T>>
+  decide(state: unknown, questions: Record<string, Question>): Promise<Record<string, string | number>>
+}
+
+/** Never echo request headers, private prompts or provider error bodies. */
+async function post(url: string, key: string, body: unknown) {
+  const response = await fetch(url, {
+    method: 'POST',
+    redirect: 'error',
+    signal: AbortSignal.timeout(120_000),
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + key,
+    },
+    body: JSON.stringify(body),
+  })
+  if (!response.ok) throw new Error(new URL(url).hostname + ' returned HTTP ' + response.status + '. Check your keys, access and quota.')
+  return response.json()
+}
+
+/** Validate generated structures and every selected option before returning to the game. */
+export function connect(openai: string, jev: string): Models {
+  return {
+    async generate(role, instructions, state, schema) {
+      const { $schema, ...shape } = z.toJSONSchema(schema)
+      const result = await post('https://api.openai.com/v1/responses', openai, {
+        model: role === 'terra' ? 'gpt-6.1-terra' : 'gpt-6-luna',
+        store: false,
+        instructions,
+        input: JSON.stringify(state),
+        text: {
+          format: {
+            type: 'json_schema',
+            name: role,
+            strict: true,
+            schema: shape,
+          },
         },
-        body: JSON.stringify({
-          model,
-          messages: [
-            {
-              role: 'system',
-              content: instructions,
-            },
-            {
-              role: 'user',
-              content: request,
-            },
-          ],
-        }),
       })
-      if (!response.ok) throw new Error()
-      const content = (await response.json()).choices[0].message.content
-      if (typeof content !== 'string' || !content.trim()) throw new Error()
-      return content.replace(/[\x00-\x09\x0b-\x1f\x7f-\x9f]/g, '').trim()
-    } catch {
-      throw new Error('The model did not answer. Check the assistant settings. No order was sent.')
-    }
+      const message = result.output.find((item: { type: string }) => item.type === 'message')
+      const text = message?.content.find((item: { type: string }) => item.type === 'output_text')?.text
+      if (!text) throw new Error(role + ' returned no message.')
+      return schema.parse(JSON.parse(text))
+    },
+    async decide(state, questions) {
+      const result = await post('https://api.typesafe.ai/v1/systemone', jev, {
+        model: 'jev-latest',
+        state,
+        questions,
+      })
+      const values: Record<string, string | number> = {}
+      for (const [name, question] of Object.entries(questions)) {
+        const value = result.answers?.[name]?.[question.type]
+        const valid = question.type === 'choice' ? typeof value === 'string' && Object.hasOwn(question.criteria, value)
+          : question.type === 'score' ? Number.isFinite(value) && value >= 0 && value <= question.criteria.length - 1
+          : Number.isFinite(value) && value >= 0 && value <= 1
+        if (!valid) throw new Error('Jev returned an invalid answer for ' + name)
+        values[name] = value
+      }
+      return values
+    },
   }
 }
