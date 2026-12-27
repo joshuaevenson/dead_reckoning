@@ -40,6 +40,7 @@ export interface World {
   hour: number
   universe: Universe
   formations: Record<string, Formation>
+  control: Record<string, string>
 }
 
 export const stepHours = 0.25

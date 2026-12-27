@@ -66,11 +66,16 @@ export function estimateHours(universe: Universe, start: Point, legs: Leg[], for
 /** Spend one step's travel time across as many legs as the formation can cover. */
 export function updateFormationPosition(universe: Universe, formation: Formation) {
   if (formation.engaged) return
-  let remainingHours = stepHours
+  travel(universe, formation, stepHours, formation.course.forced)
+}
+
+/** Follow a course for a given interval, consuming the supplied route as it goes. */
+export function travel(universe: Universe, formation: Pick<Formation, 'position' | 'legs'>, hours: number, forced: boolean) {
+  let remainingHours = hours
   while (remainingHours > 0 && formation.legs.length) {
     const leg = formation.legs[0]!
     const end = universe.locations[leg.destination]!
-    const speed = leg.speed * (formation.course.forced ? 1.5 : 1)
+    const speed = leg.speed * (forced ? 1.5 : 1)
     const duration = distance(formation.position, end) / speed
     if (duration <= remainingHours) {
       formation.position = { ...end }

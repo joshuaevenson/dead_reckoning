@@ -5,6 +5,7 @@ import { actorDefinition } from './actors/common.js'
 import { createNetwork } from './actors/roster.js'
 import { translateOrder } from './actors/leaf.js'
 import { findHeadquarters, runActors } from './actors/runtime.js'
+import { occupyPorts } from './engine/territory.js'
 import { planRoute } from './engine/movement.js'
 import type { Universe, World } from './engine/world.js'
 import type { Campaign } from './simulation.js'
@@ -22,8 +23,6 @@ const scenarioSchema = z.object({
   name: z.string(),
   objective: z.object({
     location: locationName,
-    holdHours: z.number().positive(),
-    deadlineHours: z.number().positive(),
   }),
   actors: z.array(actorDefinition),
 })
@@ -47,6 +46,7 @@ export function createCampaign(universeYaml: string, scenarioYaml: string): Camp
     universe,
     hour: 0,
     formations: {},
+    control: Object.fromEntries(network.headquarters.map(({ definition }) => [definition.location, definition.id])),
   }
   for (const { definition: actor, mission } of network.leaves) {
     const headquarters = findHeadquarters(network, actor.headquarters)
@@ -64,14 +64,12 @@ export function createCampaign(universeYaml: string, scenarioYaml: string): Camp
       engaged: false,
     }
   }
-  const occupation = Object.fromEntries(network.headquarters.map(post => [post.definition.id, 0]))
-  runActors(world, network, objective.location, occupation)
+  occupyPorts(world)
+  runActors(world, network, objective.location)
   return {
     name,
     objective,
     world,
     network,
-    occupation,
-    result: null,
   }
 }

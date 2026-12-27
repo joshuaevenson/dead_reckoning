@@ -82,7 +82,7 @@ export function leafActor(
   return createActor(state.inbox, batch => {
     const fix = batch.find(message => message.type === 'observation')
     if (!fix) throw new Error('A leaf review needs a local observation.')
-    const { observation, heldHours } = fix
+    const { observation } = fix
     const remarks: string[] = []
     if (!state.lastReport) remarks.push('Opening disposition.')
     if (state.notice) remarks.push(state.notice)
@@ -97,7 +97,7 @@ export function leafActor(
       }
       state.mission = order
       execute(translateOrder(order))
-      remarks.push(`#${order.id} read. Will ${order.intent} at ${order.target}.`)
+      remarks.push(`I have your order #${order.id}.`)
     }
 
     const contact = describeContact(observation)
@@ -113,7 +113,6 @@ export function leafActor(
       position: observation.position,
       status,
       contact,
-      heldHours,
       cohesion: Math.round(observation.cohesion),
       supply: Math.round(observation.supply),
       message: remarks.join(' '),

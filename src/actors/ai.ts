@@ -36,19 +36,35 @@ function assess(advisor: Advisor, headquarters: HeadquartersState, roster: Leaf[
   const contact = reports.filter(report => report.contact).sort((left, right) => right.observed - left.observed)[0]
   switch (advisor.specialty) {
     case 'intelligence':
-      if (!contact) return 'No contact in latest reports. Scouts see farther and avoid battle.'
-      return `${contact.corps} saw ${contact.contact} ${hour - contact.observed}h before this assessment. Sightings may overlap.`
-    case 'operations': {
-      const reserve = roster.find(leaf => leaf.reserve)
-      if (!reserve || latest[reserve.callsign]?.target !== headquarters.definition.location) return ''
-      if (outstandingOrders(headquarters).some(order => order.corps === reserve.callsign)) return ''
-      if (contact) return `Send ${reserve.callsign} to ${objective} or risk arriving after the line breaks.`
-      return `Keep ${reserve.callsign} fresh until the forward corps identify the main body.`
+      if (!contact) return 'No one reports enemy ships. A scout can see farther, but will fall back if pressed. Who will hold the port if we send one?'
+      return `${contact.corps} Corps saw ${contact.contact}. Several officers may be seeing the same ships. I would hesitate to call this their main force.`
+    case 'chiefOfStaff': {
+      const committed = reports.filter(report => report.target === objective && report.intent === 'secure')
+      const pending = outstandingOrders(headquarters)
+      const free = roster.filter(leaf => {
+        const report = latest[leaf.callsign]
+        return report?.status === 'holding' && report.target !== objective &&
+          !pending.some(order => order.corps === leaf.callsign)
+      })
+      const lead = committed[0]
+      const support = free[0]
+      if (support && !pending.length && committed.length === 1 && lead) {
+        const commander = roster.find(leaf => leaf.callsign === lead.corps)!.name
+        if (lead.supply <= 24 && lead.status === 'holding') {
+          return `${commander} must withdraw with ten hours of supplies left. Fighting burns them faster. Send ${support.name} to secure ${objective} before ${commander} has to leave.`
+        }
+        return `I'd send ${support.name} to secure ${objective}. Together our corps share the strain of battle. Apart, the enemy can beat them one by one.`
+      }
+      if (!committed.length && !pending.length && support) return `No corps reports holding or moving to secure ${objective}. Send ${support.name} if we mean to retake it.`
+      const reserve = free.find(leaf => leaf.reserve)
+      if (!reserve) return 'Watch the supplies of the first corps to arrive. If every corps withdraws together, the enemy can occupy the port without firing a shot.'
+      if (contact) return `I'd send ${reserve.name} to ${objective} now. The news is already old and the reserve still has to march.`
+      return `Keep ${reserve.name} in reserve. A fresh corps can relieve a tired one without leaving ${objective} empty.`
     }
     case 'supply': {
       const low = reports.find(report => report.supply < 16 && report.intent !== 'return')
-      if (low) return `${low.corps} is low. Expect a withdrawal toward ${headquarters.definition.location}.`
-      return contact ? 'A forced march buys time at the cost of cohesion and stores.' : ''
+      if (low) return `${low.corps} Corps reports only ${low.supply} hours of supplies. At ten they turn for ${headquarters.definition.location}. Have relief in place before they leave.`
+      return ''
     }
   }
 }
@@ -62,7 +78,7 @@ export function advisorActor(
   objective: string,
   reply: (message: Message) => void,
 ) {
-  return createActor([], messages => {
+  return createActor<Message>([], messages => {
     if (!messages.some(message => message.type === 'report')) return
     reply({
       type: 'advice',

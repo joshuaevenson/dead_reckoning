@@ -1,5 +1,5 @@
 /** Model stores, fatigue, recovery and resupply at a formation's home depot. */
-import { locationAt, stepHours, type Formation, type Universe } from './world.js'
+import { locationAt, stepHours, type Formation, type World } from './world.js'
 
 /** Charge the extra fuel and cohesion cost for time spent on an emergency burn. */
 export function consumeMarchReserves(formation: Formation) {
@@ -9,8 +9,9 @@ export function consumeMarchReserves(formation: Formation) {
 }
 
 /** Replenish at home, consume stores in the field and recover while stationary. */
-export function updateLogistics(universe: Universe, formation: Formation) {
-  const atDepot = locationAt(universe, formation.position) === formation.depot
+export function updateLogistics(world: World, formation: Formation) {
+  const atDepot = locationAt(world.universe, formation.position) === formation.depot &&
+    world.control[formation.depot] === formation.faction
   if (!formation.engaged && !formation.legs.length) {
     formation.cohesion = Math.min(100, formation.cohesion + stepHours * (atDepot ? 8 : 1))
   }
