@@ -120,6 +120,7 @@ export interface Officer extends Post {
     engaged: boolean
   }[]
   lastSignal?: string
+  lastReport?: Fix
 }
 
 export type Actor = Officer | (Post & { role: Exclude<Role, 'officer'> })
@@ -132,6 +133,7 @@ export interface Campaign {
   player: string
   packets: Packet<Letter & { effect?: Rule['outcomes'][number] }>[]
   openingPending: boolean
+  openingChart: Record<string, Fix>
   incoming: Letter[]
   sent: Dispatch[]
   couriers: number

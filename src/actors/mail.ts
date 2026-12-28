@@ -18,9 +18,15 @@ export function fix(game: Campaign, actor: Actor) {
   }
 }
 
+/** Freeze friendly dispositions once, before any formation can move. */
+export function dispositions(game: Campaign, general: Actor) {
+  const officers = colleagues(game, general).filter(actor => actor.role === 'officer')
+  return Object.fromEntries(officers.map(actor => [actor.person.name, fix(game, actor)]))
+}
+
 /** Plot each artifact by observation time. A delayed chart cannot displace a newer field fix. */
-export function artifacts(letters: Letter[], fleet: string) {
-  const latest: Record<string, Fix> = {}
+export function artifacts(letters: Letter[], fleet: string, opening: Record<string, Fix> = {}) {
+  const latest = { ...opening }
   const ports: Record<string, { written: number, ours: boolean }> = {}
   for (const letter of letters) {
     if (letter.type === 'port' && (ports[letter.port]?.written ?? -1) <= letter.written) {
@@ -52,7 +58,7 @@ function enclosure(game: Campaign, sender: Actor, recipient: Actor) {
     const mail = sender.role === 'chart' ? [...sender.history, ...sender.inbox] : sender.history
     return {
       type: 'chart' as const,
-      chart: artifacts(mail, sender.fleet).latest,
+      chart: artifacts(mail, sender.fleet, game.openingChart).latest,
     }
   }
   return { type: 'letter' as const }
@@ -97,8 +103,10 @@ export function send(game: Campaign, sender: Actor, to: string, body: string) {
 export function reply(game: Campaign, sender: Actor, body: string) {
   const general = colleagues(game, sender).find(actor => actor.role === 'human' || actor.role === 'commander')!
   const order = sender.inbox.find(letter => letter.from === general.person.name)
+  const attachment = enclosure(game, sender, general)
+  if (sender.role === 'officer' && attachment.type === 'report') sender.lastReport = attachment.fix
   post(game, {
-    ...enclosure(game, sender, general),
+    ...attachment,
     from: sender.person.name,
     to: general.person.name,
     written: game.world.hour,

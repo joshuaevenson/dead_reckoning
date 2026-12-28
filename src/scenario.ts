@@ -1,7 +1,8 @@
 /** The referee turns a prose scenario into private actor briefs and initial physical dispositions. */
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { mission, person, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
+import { mission, person, player, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
+import { dispositions } from './actors/mail.js'
 import { setCourse } from './engine/movement.js'
 import type { Models } from './model.js'
 
@@ -70,6 +71,7 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
     },
     packets: [],
     openingPending: true,
+    openingChart: {},
     incoming: [],
     sent: [],
     couriers: Math.max(1, Math.min(8, Math.round(setup.couriers))),
@@ -127,5 +129,6 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
       if (orders.type === 'deploy' && start === orders.destination) game.world.control[start] = fleet.name
     }
   }
+  game.openingChart = dispositions(game, player(game))
   return game
 }

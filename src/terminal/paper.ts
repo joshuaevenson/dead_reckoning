@@ -127,7 +127,8 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
     }
   } else if (!desk && !paper.notesOpen && !paper.reading) {
     const budget = Math.min(Math.floor(rows / 6), available)
-    const entry = entries.slice(0, 2).find(lines => lines.length <= budget)
+    // The first entry is the permanent map. Preview the brief beneath other documents.
+    const entry = entries.slice(1, 3).find(lines => lines.length <= budget)
     if (entry) preview.push(...entry)
   }
   const pages = paper.notesOpen ? notePages(entries, space)
@@ -154,7 +155,7 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
     const back = sheet > 0 ? (paper.composing ? '  /prev' : '  [<]') : ''
     const next = more ? (paper.composing ? '  /more' : '  [>]') : ''
     label = (width < 46 ? '' : 'Page ') + (sheet + 1) + '/' + pages.length + back + next
-    if (more && paper.reading) keys[0] = keys[0]!.replace('[Enter] Next', '[Enter] More')
+    if (more && paper.reading) keys[0] = keys[0]!.replace(/\[Enter\] (Next|Home)/, '[Enter] More')
   }
   const page = pages[sheet]!
   const heading = width < 46 && label ? shortcut + ' ' + label.replace(/  /g, ' ') : (shortcut + ' Notebook   ' + label).trim()

@@ -52,13 +52,13 @@ export class Desk {
     const width = Math.max(24, Math.min(80, columns - 4))
     const letter = view.history[this.index]
     const composing = this.page === 'write' || this.page === 'ask'
-    let title = 'Your desk    ·    ' + view.name
+    let title = 'Your desk · General ' + view.general + ' · ' + view.name
     let content = (view.unread ? view.unread + ' unread' : this.preparing ? 'Preparing dispatches…' : 'All letters read') +
       '    ·    ' + view.couriers + ' couriers available'
-    let keys = '[1] Communications    [2] Write a letter    [3] Ask your aide\n[M] Chart    [4] Advance 4h    [5] ' +
+    let keys = '[1] Communications    [2] Write a letter    [3] Ask your aide\n[M] Map    [4] Advance 4h    [5] ' +
       (session.paused ? 'Resume' : 'Pause') + '    [0] Save & quit    [help] More'
     if (width < 55) {
-      keys = '[1] Mail    [2] Write    [3] Ask aide\n[M] Chart    [4] +4h    [5] ' +
+      keys = '[1] Mail    [2] Write    [3] Ask aide\n[M] Map    [4] +4h    [5] ' +
         (session.paused ? 'Resume' : 'Pause') + '    [0] Quit    [help] More'
     }
     if (this.overlay === 'notes') {
@@ -66,21 +66,17 @@ export class Desk {
       content = ''
       keys = '[B] Back    [H] Home'
     } else if (this.overlay === 'chart') {
-      const enclosed = this.page === 'mail' && letter?.type === 'chart'
-      title = enclosed ? 'Chart from ' + letter.from + (letter.written === view.hour ? '' : '  ·  drawn H+' + letter.written) : 'Latest reports'
-      content = renderMap(enclosed ? {
-        ...view,
-        latest: letter.chart,
-        ports: {},
-      } : view, width)
+      title = 'Campaign map · Latest reports'
+      content = renderMap(view, width)
       keys = '[B] Back    [H] Home'
     } else if (this.page === 'mail' && letter) {
       const contact = view.contacts.find(person => person.name === letter.from)
-      title = 'Letter ' + (this.index + 1) + '/' + (view.history.length + view.unread) +
-        '    From ' + letter.from + (contact ? '  ·  ' + titles[contact.role] : '')
+      const total = view.history.length + view.unread
+      title = 'Letter ' + (this.index + 1) + '/' + total + '  ·  ' +
+        (contact ? titles[contact.role] + ' ' : '') + letter.from + ' → General ' + view.general + ' (you)'
       content = renderLetter(view, this.index, this.changes)
-      keys = '[Enter] Next    [P] Prev' + (letter.type === 'chart' ? '    [M] Chart' : '') +
-        '    [W] Write    [A] Ask aide    [H] Home'
+      keys = (this.index + 1 === total ? '[Enter] Home' : '[Enter] Next') +
+        '    [P] Prev    [M] Map    [W] Write    [A] Ask aide    [H] Home'
     } else if (this.page === 'choose') {
       title = 'Choose a recipient'
       content = view.contacts.map((contact, i) =>
@@ -183,7 +179,9 @@ export class Desk {
       }
       return
     }
-    if (key === 'h' || key === 'home' || key === 'brief') {
+    const finished = this.page === 'mail' && (key === '' || key === 'next') &&
+      this.index + 1 === view.history.length && !view.unread
+    if (finished || key === 'h' || key === 'home' || key === 'brief') {
       this.sheet = 0
       this.page = 'home'
       this.index = -1

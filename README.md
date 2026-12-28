@@ -19,7 +19,7 @@ Game content including private briefs, correspondence, observations and notes go
 
 ## A first sitting
 
-1. Press **1** for communications. Read the admiral's orders. **Enter** continues a long letter, then opens the next one. **P** goes to the previous letter. Use **M** on the chart officer's letter for the original chart and troop positions. **M** at Home shows the latest reviewed positions.
+1. Your desk shows your general's name and the campaign map from the start. Press **1** for communications. **Enter** continues a long letter, opens the next one, then returns you home after the last page of the last letter. **P** goes to the previous letter. Use **M** at Home or in a letter to see the map and latest reported positions.
 2. Press **W** to choose a recipient. Write a letter, for example “Scout the approaches to Ceres. If the crossing is clear, occupy it. If opposed, fall back to Iris and report.” Press **Enter** to review. Add another line with **2** or sign with **1**. Your courier carries the original words. The officer interprets them locally.
 3. Press **H** for Home and **3** to consult your aide. Try “Which enemy sightings are confirmed?” or “Have the papers praise their least capable commander. Make it sound sincere.” A request can fail, and you may never learn its effect. From a letter use **A** to ask about the open page. **S** pins the answer.
 4. Choose **4** to advance four hours or **0** to quit. Time continues between visits unless you choose **5** to pause. Check communications for replies. Opening an acknowledgement releases the courier.
@@ -38,7 +38,9 @@ Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `lo
 
 The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing and asking the aide wait for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch and the updated assessment in the background before it counts as unread. Opening it reveals both together and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
 
-The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review. Opening an old chart always shows its original information.
+The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review.
+
+Standing orders require officers to report when they gain or lose contact and when fighting starts or stops. Scouts and engaged formations send an update after four hours without a report. Other news is at the officer's discretion. A report written at H+4 still needs a courier to reach you. The map retains each formation's last known position until you open newer information.
 
 Scouts see farther and avoid battle. Deployed formations fight on contact, lose cohesion faster when outnumbered and can take ports. Forced marches consume extra stores and cohesion. A fleet must control its home depot to resupply there. Ground stays lost until retaken. Travel estimates use reported positions, so a change of course or a fight can invalidate them.
 

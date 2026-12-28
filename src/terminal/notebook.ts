@@ -57,7 +57,7 @@ export function notebookChanges(before: Briefing, after: Briefing) {
 
 /** Keep the current state here and leave transcripts and order text in the desk records. */
 export function notebook(view: Briefing, width: number) {
-  const sections: string[] = []
+  const sections = [renderDiagram(view, width)]
   if (view.pinned) sections.push(identify(view, '★ ' + view.pinned))
   for (const line of brief(view.assessment)) sections.push(identify(view, line))
   if (view.pending.length) {
@@ -68,11 +68,9 @@ export function notebook(view: Briefing, width: number) {
     sections.push(identify(view, 'Reminders\n' + view.reminders.map((note, i) => (i + 1) + '. ' + note).join('\n')))
   }
   const strength = Object.keys(view.latest).length
-  if (strength || Object.keys(view.ports).length) sections.push(renderDiagram(view, width))
   if (strength) {
     const fleet = 'Fleet strength · ' + strength + (strength === 1 ? ' formation' : ' formations') + ' reported'
     sections.push(fleet + '\n' + renderPositions(view.universe, view.latest))
   }
-  if (sections.length) return sections
-  return [view.history.length ? 'Updating the brief…' : 'Open a letter to start your notebook.']
+  return sections
 }

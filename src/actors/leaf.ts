@@ -31,6 +31,14 @@ function courseFor(officer: Officer, action: string): Command | undefined {
   return course
 }
 
+/** Standing orders require contact changes and a four-hour return from scouts and engaged units. */
+function reportDue(observation: Fix, last?: Fix) {
+  const contact = observation.strength > 0
+  if (contact !== ((last?.strength ?? 0) > 0) || observation.engaged !== (last?.engaged ?? false)) return true
+  const onWatch = observation.course.type === 'reconnoiter' || observation.engaged
+  return onWatch && observation.observed - (last?.observed ?? 0) >= 4
+}
+
 /** Read new orders once and let local decisions continue between letters. */
 export async function leafActor(
   officer: Officer,
@@ -42,9 +50,10 @@ export async function leafActor(
   const { engaged, location, strength, sectors, supply, closeContact, factions } = observation
   const signal = JSON.stringify([location, engaged, strength, sectors, factions, closeContact, Math.ceil(supply / 12)])
   const mail = officer.inbox.length > 0
+  const due = reportDue(observation, officer.lastReport)
   // A quiet formation already executing its starting course has no correspondence to reconsider.
   const watch = engaged ? view.hour % 1 === 0 : officer.history.length > 0 && view.hour % 4 === 0
-  if (!mail && !watch && signal === officer.lastSignal) return []
+  if (!mail && !due && !watch && signal === officer.lastSignal) return []
 
   const actions: LeafAction[] = []
   let answer: string | undefined
@@ -80,6 +89,7 @@ export async function leafActor(
     circumstances: officer.circumstances,
     recentActions: officer.log,
     observation,
+    lastReport: officer.lastReport,
     home: officer.home,
     ordersReceived: mail,
   }, {
@@ -108,11 +118,13 @@ export async function leafActor(
     strength,
     engaged,
   }]
-  if (!mail && Number(choice.report) >= 0.7) {
+  if (!mail && (due || Number(choice.report) >= 0.7)) {
     const report = await models.generate('character', prompt(prompts, 'correspondence', 'officer'), {
       ...view,
-      occasion: 'Field report to headquarters',
+      occasion: due ? 'Standing report to headquarters. Emphasize what has changed or remains uncertain.'
+        : 'Field report to headquarters',
       observation,
+      lastReport: officer.lastReport,
       recentActions: officer.log,
     }, letterBody)
     answer = report.body

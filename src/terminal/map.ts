@@ -33,52 +33,70 @@ export function renderPositions(universe: Universe, fixes: Briefing['latest']) {
   }).join('\n')
 }
 
-/** Scale the chart to the desk. Use a list of corridors on very narrow screens. */
+/** Center a port along a continuous stretch of corridor. */
+function onRoute(label: string, width: number) {
+  const left = Math.floor((width - label.length) / 2)
+  return '─'.repeat(left) + label + '─'.repeat(width - label.length - left)
+}
+
+/** Draw alternating junctions and pairs of parallel routes from the chart coordinates. */
+function routeDiagram(universe: Universe, labels: Record<string, string>, compact: boolean) {
+  const { locations, corridors } = universe
+  const columns = new Map<number, string[]>()
+  const names = Object.keys(locations).sort((a, b) => locations[a]!.x - locations[b]!.x || locations[a]!.y - locations[b]!.y)
+  for (const name of names) {
+    const x = locations[name]!.x
+    columns.set(x, [...(columns.get(x) ?? []), name])
+  }
+  const lanes = [...columns.values()]
+  if (lanes.length % 2 === 0 || corridors.length !== (lanes.length - 1) * 2) return
+  const rows = ['', '', '']
+  for (const [i, lane] of lanes.entries()) {
+    if (lane.length !== 1 + i % 2) return
+    const first = labels[lane[0]!]!
+    if (lane.length === 1) {
+      const text = compact ? first : (i ? '─ ' : '') + first + (i < lanes.length - 1 ? ' ─' : '')
+      rows[0] += ' '.repeat(text.length)
+      rows[1] += text
+      rows[2] += ' '.repeat(text.length)
+      continue
+    }
+    // Do not draw a connection merely because two ports are adjacent on the page.
+    for (const port of lane) {
+      for (const junction of [lanes[i - 1]![0]!, lanes[i + 1]![0]!]) {
+        if (!corridors.some(pair => pair.includes(port) && pair.includes(junction))) return
+      }
+    }
+    const second = labels[lane[1]!]!
+    const width = Math.max(first.length, second.length) + (compact ? 2 : 4)
+    rows[0] += '╭' + onRoute(' ' + first + ' ', width) + '╮'
+    rows[1] += '┤' + ' '.repeat(width) + '├'
+    rows[2] += '╰' + onRoute(' ' + second + ' ', width) + '╯'
+  }
+  return rows.map(row => row.trimEnd())
+}
+
+/** Keep the map intact as the terminal narrows. The roster below retains every name. */
 export function renderDiagram(view: Briefing, width: number) {
   const { locations, corridors } = view.universe
-  const grid = Array.from({ length: 10 }, () => Array<string>(width).fill(' '))
-  const right = Math.max(...Object.values(locations).map(position => position.x))
-
-  /** Write a label without changing the width of the map. */
-  function label(position: Point, text: string, offset = 0) {
-    const row = grid[Math.round(position.y - 2) + offset]
-    if (!row) return
-    const center = 6 + Math.round(position.x * (width - 12) / right)
-    const column = Math.max(0, Math.min(width - text.length, center - Math.floor(text.length / 2)))
-    row.splice(column, text.length, ...text)
-  }
-
-  for (const [from, to] of corridors) {
-    const start = locations[from]!
-    const end = locations[to]!
-    const midpoint = {
-      x: (start.x + end.x) / 2,
-      y: (start.y + end.y) / 2,
+  const flags = Object.keys(view.ports).length ? ['+ Ours   − Enemy'] : []
+  const labels: Record<string, string> = {}
+  for (const detail of ['names', 'counts', 'ports']) {
+    for (const name of Object.keys(locations)) {
+      const notice = view.ports[name]
+      const flag = notice ? (notice.ours ? ' +' : ' −') : ''
+      const officers = Object.keys(view.latest).filter(key => view.latest[key]!.location === name)
+      const present = detail === 'names' ? officers.join(', ') : officers.length
+      const suffix = present && detail !== 'ports' ? ' (' + present + ')' : ''
+      labels[name] = (name === view.depot ? '◆ ' : '') + name + flag + suffix
     }
-    label(midpoint, (end.y - start.y) * (end.x - start.x) > 0 ? '╲' : '╱')
-  }
-  for (const [name, position] of Object.entries(locations)) {
-    let symbol = '◇'
-    if (name === view.depot) symbol = '◆'
-    const notice = view.ports[name]
-    const flag = notice ? (notice.ours ? ' +' : ' −') : ''
-    const port = symbol + ' ' + name + flag
-    const present = Object.entries(view.latest).filter(([, report]) => locationAt(view.universe, report.position) === name)
-    const names = present.map(([name]) => name).join(' ')
-    const combined = port + ' (' + names + ')'
-    if (names && combined.length <= width / 3 - 1) {
-      label(position, combined)
-    } else {
-      label(position, port)
-      if (names) label(position, names.length <= width / 3 - 1 ? names : present.length + ' officers', 1)
+    const rows = routeDiagram(view.universe, labels, detail === 'ports')
+    if (rows && rows.every(row => row.length <= width)) {
+      const legend = detail === 'counts' ? '◆ Depot   ─ Corridor   (2) Two formations' : '◆ Depot   ─ Corridor'
+      return [...rows, legend, ...flags].join('\n')
     }
   }
-  const chart = width >= 44 ? [
-    '◆ Depot   ╱ Corridor   (Field officers)',
-    ...grid.map(row => row.join('').trimEnd()).filter(Boolean),
-    ...(Object.keys(view.ports).length ? ['Port dispatches    + Ours    − Enemy    Unmarked ports have no dispatch.'] : []),
-  ] : ['Fast corridors', ...corridors.map(pair => pair.join(' ↔ '))]
-  return chart.join('\n')
+  return ['Corridors · ◆ Depot', ...corridors.map(([a, b]) => labels[a] + ' ↔ ' + labels[b]), ...flags].join('\n')
 }
 
 /** Combine the diagram with the fixes known at the time of this chart. */

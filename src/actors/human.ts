@@ -4,7 +4,7 @@ import { deliveryHour } from '../engine/communication.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import type { Models } from '../model.js'
 import { assessment, colleagues, escalation, perspective, player, prompt, type Campaign, type Letter } from './common.js'
-import { artifacts, fileMail, send } from './mail.js'
+import { artifacts, dispositions, fileMail, send } from './mail.js'
 import { openingMail } from './runtime.js'
 import { escalate } from './system.js'
 
@@ -18,6 +18,13 @@ export function restoreMail(game: Campaign) {
   const general = player(game)
   game.openingPending ??= false
   game.incoming ??= []
+  // Recover only the original H+0 plot. Never reveal present positions on resume.
+  if (!game.openingChart) {
+    const opening = [...general.history, ...general.inbox, ...game.incoming]
+      .find(letter => letter.type === 'chart' && letter.written === 0)
+    game.openingChart = opening?.type === 'chart' ? opening.chart
+      : game.world.hour === 0 ? dispositions(game, general) : {}
+  }
   const firstUnfinished = general.inbox.findIndex(letter => !ready(letter))
   if (firstUnfinished >= 0) game.incoming.unshift(...general.inbox.splice(firstUnfinished))
   const prior = game.assessment
@@ -42,10 +49,11 @@ export function playerBriefing(game: Campaign) {
   const general = player(game)
   return {
     name: game.name,
+    general: game.player,
     hour: game.world.hour,
     depot: general.home,
     universe: game.world.universe,
-    ...artifacts(general.history, general.fleet),
+    ...artifacts(general.history, general.fleet, game.openingChart),
     history: general.history,
     unread: general.inbox.length,
     sent: game.sent,
@@ -108,7 +116,7 @@ function aideBrief(game: Campaign, letter?: Letter, question?: string) {
     previousNotes: !letter && !question ? view.previousNotes : undefined,
     reminders: view.reminders,
     pinned: view.pinned,
-    artifacts: letter && !question ? artifacts([...view.history, ...earlier, letter], aide.fleet) : {
+    artifacts: letter && !question ? artifacts([...view.history, ...earlier, letter], aide.fleet, game.openingChart) : {
       latest: view.latest,
       ports: view.ports,
     },

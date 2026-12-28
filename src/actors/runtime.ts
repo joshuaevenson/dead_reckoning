@@ -4,7 +4,7 @@ import { setCourse } from '../engine/movement.js'
 import type { Models } from '../model.js'
 import { colleagues, escalation, perspective, player, prompt, type Actor, type Campaign, type Officer } from './common.js'
 import { leafActor } from './leaf.js'
-import { deliver, fileMail, fix, letterBody, reply, send } from './mail.js'
+import { deliver, dispositions, fileMail, fix, letterBody, reply, send } from './mail.js'
 import { escalate } from './system.js'
 
 const response = letterBody.extend({
@@ -17,19 +17,12 @@ const commandResponse = z.object({
   escalation,
 })
 
-/** Enclose each side's starting dispositions with its own chart only. */
-function dispositions(game: Campaign, general: Actor) {
-  const officers = colleagues(game, general).filter(actor => actor.role === 'officer')
-  return Object.fromEntries(officers.map(actor => [actor.person.name, fix(game, actor)]))
-}
-
 /** Staff write their first dispatches from their private briefs. */
 export async function openingMail(game: Campaign, models: Models) {
   const general = player(game)
-  const chart = dispositions(game, general)
   const occasions = {
     admiral: 'Opening orders to the general about the threat and the purpose of the expedition.',
-    chart: 'The opening chart and friendly dispositions are enclosed with your letter.',
+    chart: 'The general already has the chart. Flag the most important route or gap in our reconnaissance.',
     chief: 'Your first assessment of the choices facing the general.',
   }
   const staff = ['admiral', 'chart', 'chief'] as const
@@ -39,13 +32,10 @@ export async function openingMail(game: Campaign, models: Models) {
       occasion: occasions[role],
       ...perspective(game, actor),
       to: game.player,
-      dispositions: role === 'admiral' ? undefined : chart,
+      dispositions: role === 'admiral' ? undefined : game.openingChart,
     }, letterBody)
     return {
-      ...(role === 'chart' ? {
-        type: 'chart' as const,
-        chart,
-      } : { type: 'letter' as const }),
+      type: 'letter' as const,
       from: actor.person.name,
       to: game.player,
       written: 0,
