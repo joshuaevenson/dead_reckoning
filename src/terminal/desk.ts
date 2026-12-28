@@ -1,39 +1,32 @@
 /** Navigate correspondence without interpreting the player's prose or seeing hidden positions. */
 import { askAide, playerBriefing, readLetter, sign, type Briefing } from '../actors/human.js'
-import { estimateHours, planRoute } from '../engine/movement.js'
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
 import { advanceSimulation } from '../simulation.js'
-import { describePosition, renderMap, renderRoute } from './map.js'
+import { renderMap, renderPositions, renderRoute } from './map.js'
+import { divider, layout, notebook } from './paper.js'
 
-/** Preserve the original enclosure and distinguish an estimate from a confirmed arrival. */
-function renderLetter(view: Briefing, index: number) {
+/** Separate the author's words from any field report and the aide's marginal note. */
+function renderLetter(view: Briefing, index: number, width: number) {
   const letter = view.history[index]!
-  const lines = [
-    'From ' + letter.from + '    ·    written H+' + letter.written + '    ·    received H+' + letter.received,
-    letter.body,
-  ]
-  if (letter.type === 'chart') lines.push(renderMap({
-    ...view,
-    latest: letter.chart,
-    ports: {},
-  }, true))
-  const reports = letter.type === 'chart' ? letter.chart : letter.type === 'report' ? { [letter.from]: letter.fix } : {}
-  for (const [name, fix] of Object.entries(reports)) {
-    const { destination, direct, forced, type } = fix.course
-    const legs = planRoute(view.universe, fix.position, destination, direct)
-    const eta = fix.observed + estimateHours(view.universe, fix.position, legs, forced)
-    const course = fix.moving ? ' → ' + destination + (fix.engaged ? ' · fighting' : ' · est. H+' + eta) : ''
-    lines.push(name + ' · ' + type + ' · ' + describePosition(view.universe, fix.position) + course + ' · stores ' + fix.supply)
+  const lines = []
+  if (letter.written !== view.hour) lines.push('Written H+' + letter.written + '   ·   Received H+' + letter.received, '')
+  lines.push(letter.body)
+  if (letter.type === 'report') {
+    lines.push('', renderPositions(view.universe, { [letter.from]: letter.fix }))
   }
-  lines.push('', 'Your aide    ' + letter.context)
+  if (letter.context) lines.push('', divider(width, 'Your aide'), '', letter.context)
   return lines.join('\n')
 }
 
-/** Keep personal reminders separate from the aide's revisable assessment. */
-function notebook(view: Briefing) {
-  const notes = [...view.notes, ...view.reminders.map((text, i) => (i + 1) + '. ' + text), view.pinned].filter(Boolean)
-  return notes.length ? '\n\nAIDE’S NOTES\n' + notes.join('\n') : ''
+const titles = {
+  admiral: 'Fleet admiral',
+  chief: 'Chief of staff',
+  chart: 'Chart officer',
+  officer: 'Field officer',
+  commander: 'Commander',
+  human: 'General',
+  aide: 'Aide',
 }
 
 export class Desk {
@@ -43,43 +36,122 @@ export class Desk {
   body = ''
   answer = ''
   notice = ''
+  sheet = 0
+  more = false
+  returnSheet = 0
+  overlay: 'notes' | 'chart' | undefined
 
   /** Keep controls and the notebook on every page, including the signing page. */
-  render(session: Session) {
+  render(session: Session, columns = 80, rows = 30) {
     const view = playerBriefing(session.campaign)
-    const header = view.name + '    ·    H+' + view.hour + (session.paused ? '    ·    Paused' : '')
+    const width = Math.max(24, Math.min(80, columns - 4))
     const letter = view.history[this.index]
-    let content = view.unread + ' sealed communications    ·    ' + view.couriers + ' couriers available'
-    let keys = '[1] Communications    [2] Write a letter    [3] Ask your aide\n[4] Advance 4h    [5] ' +
+    const composing = this.page === 'write' || this.page === 'ask'
+    let title = 'Your desk    ·    ' + view.name
+    let content = (view.unread ? view.unread + ' unread' : 'All letters read') +
+      '    ·    ' + view.couriers + ' couriers available'
+    let keys = '[1] Communications    [2] Write a letter    [3] Ask your aide\n[M] Chart    [4] Advance 4h    [5] ' +
       (session.paused ? 'Resume' : 'Pause') + '    [0] Save & quit    [help] More'
-    if (this.page === 'mail') {
-      content = renderLetter(view, this.index)
-      keys = '[Enter] Next    [P] Previous    [W] Write    [A] Ask aide    [H] Home'
+    if (width < 55) {
+      keys = '[1] Mail    [2] Write    [3] Ask aide\n[M] Chart    [4] +4h    [5] ' +
+        (session.paused ? 'Resume' : 'Pause') + '    [0] Quit    [help] More'
+    }
+    if (this.overlay === 'notes') {
+      title = 'Notebook'
+      content = notebook(view)
+      keys = '[B] Back    [H] Home'
+    } else if (this.overlay === 'chart') {
+      const enclosed = this.page === 'mail' && letter?.type === 'chart'
+      title = enclosed ? 'Chart from ' + letter.from + (letter.written === view.hour ? '' : '  ·  drawn H+' + letter.written) : 'Latest reports'
+      content = renderMap(enclosed ? {
+        ...view,
+        latest: letter.chart,
+        ports: {},
+      } : view, width)
+      keys = '[B] Back    [H] Home'
+    } else if (this.page === 'mail' && letter) {
+      const contact = view.contacts.find(person => person.name === letter.from)
+      title = 'Letter ' + (this.index + 1) + '/' + (view.history.length + view.unread) +
+        '    From ' + letter.from + (contact ? '  ·  ' + titles[contact.role] : '')
+      content = renderLetter(view, this.index, width)
+      keys = '[Enter] Next    [P] Prev' + (letter.type === 'chart' ? '    [M] Chart' : '') +
+        '    [W] Write    [A] Ask aide    [H] Home'
     } else if (this.page === 'choose') {
-      content = 'To whom?\n' + view.contacts.map((contact, i) =>
-        '[' + (i + 1) + '] ' + contact.name + ' · ' + contact.role + (contact.waiting ? ' · awaiting reply' : '')).join('\n')
+      title = 'Choose a recipient'
+      content = view.contacts.map((contact, i) =>
+        '[' + (i + 1) + '] ' + contact.name.padEnd(15) + titles[contact.role] + (contact.waiting ? ' · awaiting reply' : '')).join('\n')
       keys = 'Choose a number    [H] Home'
     } else if (this.page === 'write' || this.page === 'sign') {
-      content = 'To ' + this.recipient + '\n' + this.body
+      title = this.page === 'write' ? 'Draft' : 'Review letter'
+      content = ('To ' + this.recipient + '\n\n' + this.body).trimEnd()
       keys = this.page === 'write' ? 'Write freely. Press Enter to review.    /cancel to discard'
         : '[1] Sign & send    [2] Add a line    [3] Rewrite    [H] Discard'
     } else if (this.page === 'ask' || this.page === 'answer') {
+      title = 'Your aide'
       content = this.page === 'answer' ? this.answer : 'Ask your aide' + (letter ? ' about the letter from ' + letter.from : '')
       keys = this.page === 'ask' ? 'Ask a question or give an instruction.    /cancel to return'
         : '[S] Pin answer    [A] Ask aide    [B] Back    [H] Home'
     } else if (this.page === 'archive') {
+      title = 'Desk records'
       content = this.answer
       keys = '[A] Ask aide    [W] Write    [H] Home'
     }
-    return [header, content, this.notice, keys].filter(Boolean).join('\n\n') + notebook(view)
+    const page = layout(view, {
+      header: title + '    ·    H+' + view.hour + (session.paused ? '    ·    Paused' : ''),
+      content,
+      notice: this.notice,
+      keys,
+      composing: composing && !this.overlay,
+      notesOpen: this.overlay === 'notes',
+      spacious: !this.overlay && (this.page === 'home' || composing),
+      reading: !this.overlay && this.page === 'mail',
+      sheet: this.sheet,
+    }, width, rows)
+    this.sheet = page.sheet
+    this.more = page.more
+    return page.text
   }
 
   /** Keep navigation shortcuts out of free text, including letters consisting of a single word. */
   async respond(session: Session, text: string, models: Models) {
-    this.notice = ''
     const game = session.campaign
     const view = playerBriefing(game)
     const key = text.trim().toLowerCase()
+    const composing = !this.overlay && (this.page === 'write' || this.page === 'ask')
+    if (key === (composing ? '/more' : '>') || (!key && !composing && this.more)) {
+      this.sheet++
+      return
+    }
+    if (key === (composing ? '/prev' : '<')) {
+      this.sheet--
+      return
+    }
+    this.notice = ''
+    if (this.overlay) {
+      if (this.overlay === 'chart' && (key === 'n' || key === 'notes')) {
+        this.overlay = 'notes'
+        this.sheet = 0
+        return
+      }
+      if (key === 'b' || key === '') {
+        this.overlay = undefined
+        this.sheet = this.returnSheet
+        return
+      }
+      if (key !== 'h' && key !== 'home') return
+      this.overlay = undefined
+      this.page = 'home'
+    }
+    this.returnSheet = this.sheet
+    this.sheet = 0
+    if (composing ? key === '/notes' : key === 'n' || key === 'notes') {
+      this.overlay = 'notes'
+      return
+    }
+    if (!composing && (key === 'm' || key === 'map')) {
+      this.overlay = 'chart'
+      return
+    }
     if (this.page === 'write' || this.page === 'ask') {
       if (key === '/cancel') {
         this.page = this.page === 'ask' && this.index >= 0 ? 'mail' : 'home'
@@ -154,7 +226,6 @@ export class Desk {
 
 /** Consult the public chart and filed correspondence without calling a model. */
 function archive(view: Briefing, key: string) {
-  if (key === 'map') return renderMap(view)
   if (key === 'sent') return view.sent.map(item => 'H+' + item.written + ' → ' + item.to + '\n' + item.body).join('\n\n') || 'No letters sent.'
   if (key === 'log') return view.history.map(item => 'H+' + item.written + ' · ' + item.from + '\n' + item.body).join('\n\n') || 'No letters opened.'
   if (key.startsWith('route ')) {
@@ -164,6 +235,6 @@ function archive(view: Briefing, key: string) {
     if (!name || !port) throw new Error('Use route <surname> <port> after opening a chart or report.')
     return renderRoute(view, name, port, args.includes('direct'), args.includes('forced'))
   }
-  return 'mail · map · sent · log · route <surname> <port> [direct] [forced]\n' +
+  return 'mail · map · notes · sent · log · route <surname> <port> [direct] [forced]\n' +
     'remember <text> · forget <number> · unpin · pause · resume · wait <hours> · quit'
 }

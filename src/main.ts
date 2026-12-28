@@ -65,18 +65,18 @@ async function play() {
       process.stdout.cursorTo(0, 0)
       process.stdout.clearScreenDown()
     }
-    console.log(stripVTControlCharacters(desk.render(current)))
-    input.setPrompt('› ')
+    console.log(stripVTControlCharacters(desk.render(current, process.stdout.columns, process.stdout.rows)))
+    input.setPrompt('  › ')
     input.prompt()
   }
   show(session)
   for await (const text of input) {
     const key = text.trim().toLowerCase()
     const composing = desk.page === 'write' || desk.page === 'ask'
-    if ((!composing && key === 'quit') || (desk.page === 'home' && key === '0')) break
+    if ((!composing && key === 'quit') || (!desk.overlay && desk.page === 'home' && key === '0')) break
     try {
       let next: Session = structuredClone(session)
-      if (desk.page === 'home' && key === 'new campaign') {
+      if (!desk.overlay && desk.page === 'home' && key === 'new campaign') {
         next = await start()
       } else {
         await catchUp(next, Date.now(), models)

@@ -13,6 +13,20 @@ const annotation = z.object({
   reminder: z.string().nullable(),
 })
 
+/** Rebuild a missing notebook from the aide's original annotations on opened letters only. */
+export function restoreNotes(game: Campaign) {
+  if (game.notes.some(note => note.trim())) return
+  game.notes = []
+  for (const letter of player(game).history) {
+    if (letter.context?.trim()) game.notes.push(annotationNote(letter, letter.context))
+  }
+}
+
+/** Preserve the aide's wording with the original source and date. */
+function annotationNote(letter: Letter, text: string) {
+  return 'H+' + letter.written + ' · ' + letter.from + ' — ' + text.trim()
+}
+
 /** Project only opened attachments, even if newer reports are waiting on the desk. */
 export function playerBriefing(game: Campaign) {
   const general = player(game)
@@ -79,7 +93,7 @@ async function consult(game: Campaign, models: Models, letter?: Letter, question
     occasion: question ? 'The general is speaking to you.' : 'Annotating a newly opened letter for the general.',
     letter,
     question,
-    notes: view.notes,
+    notes: view.notes.slice(-8),
     reminders: view.reminders,
     pinned: view.pinned,
     chartFixes: view.latest,
@@ -99,7 +113,11 @@ async function consult(game: Campaign, models: Models, letter?: Letter, question
     if (result.reminder) game.reminders.push(result.reminder)
     game.conversation = [...game.conversation.slice(-6), question, result.text]
   }
-  game.notes = result.notes
+  const additions = result.notes.map(note => note.trim()).filter(Boolean)
+  if (!question && letter && !additions.length && result.text.trim()) {
+    additions.push(annotationNote(letter, result.text))
+  }
+  game.notes = [...new Set([...game.notes, ...additions])]
   return result.text
 }
 

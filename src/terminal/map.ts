@@ -1,5 +1,6 @@
 /** Draw the fixed chart with friendly labels from the latest reviewed fixes only. */
 import type { Briefing } from '../actors/human.js'
+import { estimateHours, planRoute } from '../engine/movement.js'
 import { locationAt, nearestSector, type Point, type Universe } from '../engine/world.js'
 import { estimateOrder } from '../actors/human.js'
 
@@ -15,16 +16,31 @@ export function describePosition(universe: Universe, position: Point) {
   return `near ${nearestSector(universe, position)} (${position.x.toFixed(1)}, ${position.y.toFixed(1)})`
 }
 
-/** Project chart coordinates onto a character grid with a second row for callsigns. */
-export function renderMap(view: Briefing, enclosure = false) {
+/** Put reported positions and estimated arrivals beside the chart they belong to. */
+export function renderPositions(universe: Universe, fixes: Briefing['latest']) {
+  return Object.entries(fixes).map(([name, fix]) => {
+    const { destination, direct, forced, type } = fix.course
+    const legs = planRoute(universe, fix.position, destination, direct)
+    const eta = fix.observed + estimateHours(universe, fix.position, legs, forced)
+    const position = describePosition(universe, fix.position)
+    const course = fix.moving ? ' → ' + destination + (fix.engaged ? ' · fighting' : ' · est. H+' + eta) : ''
+    const duty = type === 'reconnoiter' ? 'Scouting' : type === 'withdraw' ? 'Returning' : 'Line'
+    return name.padEnd(11) + ' ' + duty.padEnd(11) + position + course + '  ·  stores ' + fix.supply
+  }).join('\n')
+}
+
+/** Scale the chart to the desk. Use a list of corridors on very narrow screens. */
+export function renderMap(view: Briefing, width: number) {
   const { locations, corridors } = view.universe
-  const grid = Array.from({ length: 10 }, () => Array<string>(78).fill(' '))
+  const grid = Array.from({ length: 10 }, () => Array<string>(width).fill(' '))
+  const right = Math.max(...Object.values(locations).map(position => position.x))
 
   /** Write a label without changing the width of the map. */
   function label(position: Point, text: string, offset = 0) {
     const row = grid[Math.round(position.y - 2) + offset]
     if (!row) return
-    const column = Math.max(0, 5 + Math.round(position.x * 4) - Math.floor(text.length / 2))
+    const center = 6 + Math.round(position.x * (width - 12) / right)
+    const column = Math.max(0, Math.min(width - text.length, center - Math.floor(text.length / 2)))
     row.splice(column, text.length, ...text)
   }
 
@@ -46,11 +62,16 @@ export function renderMap(view: Briefing, enclosure = false) {
     const present = Object.entries(view.latest).filter(([, report]) => locationAt(view.universe, report.position) === name)
     label(position, present.map(([name]) => name).join(' '), 1)
   }
-  return [
-    'THEATER    ◆ Home depot     ╱ Fast corridor',
-    ...grid.map(row => row.join('').trimEnd()).filter(row => !enclosure || row),
+  const chart = width >= 56 ? [
+    '◆ Home depot     ╱ Fast corridor',
+    '',
+    ...grid.map(row => row.join('').trimEnd()).filter(Boolean),
     ...(Object.keys(view.ports).length ? ['Port dispatches    + Ours    − Enemy    Unmarked ports have no dispatch.'] : []),
-    enclosure ? '' : 'Only reported ports are shown. Check your desk for corps in transit.',
+  ] : ['Fast corridors', ...corridors.map(pair => pair.join(' ↔ '))]
+  return [
+    ...chart,
+    '',
+    Object.keys(view.latest).length ? 'Reported positions\n\n' + renderPositions(view.universe, view.latest) : 'No positions reported yet.',
   ].join('\n')
 }
 

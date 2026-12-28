@@ -19,10 +19,12 @@ Game content including private briefs, correspondence, observations and notes go
 
 ## A first sitting
 
-1. Press **1** for communications. Read the admiral's orders. **Enter** opens the chart officer's dispatch and then the chief of staff's advice. **P** goes back. Your aide annotates each newly opened letter and keeps notes under the controls.
+1. Press **1** for communications. Read the admiral's orders. **Enter** continues a long letter, then opens the next one. **P** goes to the previous letter. Use **M** on the chart officer's letter for the original chart and troop positions. **M** at Home shows the latest reviewed positions.
 2. Press **W** to choose a recipient. Write a letter, for example “Scout the approaches to Ceres. If the crossing is clear, occupy it. If opposed, fall back to Iris and report.” Press **Enter** to review. Add another line with **2** or sign with **1**. Your courier carries the original words. The officer interprets them locally.
 3. Press **H** for Home and **3** to consult your aide. Try “Which enemy sightings are confirmed?” or “Have the papers praise their least capable commander. Make it sound sincere.” A request can fail, and you may never learn its effect. From a letter use **A** to ask about the open page. **S** pins the answer.
 4. Choose **4** to advance four hours or **0** to quit. Time continues between visits unless you choose **5** to pause. Check communications for replies. Opening an acknowledgement releases the courier.
+
+Your aide keeps a running notebook below the controls. **N** opens all notes. While writing, type `/notes` to consult them and **B** to return to your draft. Use **<** and **>** to turn pages, or `/prev` and `/more` inside a draft. If a version 5 save has an empty notebook, the game rebuilds it from the aide's annotations on letters you already opened.
 
 Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `log`, `map`, `route Moreau Ceres`, `remember Check the reserve`, `forget 1`, `unpin`, or `wait 4`. Use the surname on your chart. At Home, `new campaign` replaces the current save after a successful opening.
 
