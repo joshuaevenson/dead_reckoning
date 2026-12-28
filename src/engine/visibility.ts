@@ -16,6 +16,7 @@ export function observeFormation(world: World, formation: Formation) {
     cohesion: formation.cohesion,
     supply: formation.supply,
     sectors: [...sectors],
+    factions: [...new Set(contacts.filter(other => scouting || distance(other.position, formation.position) <= 0.6).map(other => other.faction))],
     strength: scouting ? contacts.length : Math.min(contacts.length, 2),
     precise: scouting,
     closeContact: contacts.some(other => distance(other.position, formation.position) <= 1.2),

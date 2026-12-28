@@ -1,75 +1,131 @@
-/** Validate a static universe and an actor list, then build the opening campaign state. */
+/** The referee turns a prose scenario into private actor briefs and initial physical dispositions. */
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { actorDefinition } from './actors/common.js'
-import { createNetwork } from './actors/roster.js'
-import { translateOrder } from './actors/leaf.js'
-import { findHeadquarters, runActors } from './actors/runtime.js'
-import { occupyPorts } from './engine/territory.js'
-import { planRoute } from './engine/movement.js'
-import type { Universe, World } from './engine/world.js'
-import type { Campaign } from './simulation.js'
+import { mission, person, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
+import { openingMail } from './actors/runtime.js'
+import { setCourse } from './engine/movement.js'
+import type { Models } from './model.js'
 
-const locationName = z.string().regex(/^[A-Za-z0-9_-]+$/)
-const universeSchema = z.object({
-  locations: z.record(locationName, z.object({
+const chart = z.object({
+  locations: z.record(z.string(), z.object({
     x: z.number(),
     y: z.number(),
   })),
-  corridors: z.array(z.tuple([locationName, locationName])),
+  corridors: z.array(z.tuple([z.string(), z.string()])),
 })
-
-const scenarioSchema = z.object({
+const opening = z.object({
   name: z.string(),
-  objective: z.object({
-    location: locationName,
-  }),
-  actors: z.array(actorDefinition),
+  couriers: z.number(),
+  admiral: person,
+  chart: person,
+  chief: person,
+  aide: person,
+  fleets: z.array(z.object({
+    name: z.string(),
+    depot: z.string(),
+    headquarters: person,
+    officers: z.array(z.object({
+      person,
+      start: z.string(),
+      supply: z.number(),
+      orders: mission,
+    })),
+  })),
 })
 
-/** Reject dangling references before any campaign clock starts. */
-function requireLocation(universe: Universe, name: string) {
-  if (!Object.hasOwn(universe.locations, name)) throw new Error('Unknown location ' + name)
+/** Load the same role descriptions for a fresh campaign or a resumed one. */
+export function loadPrompts(actorYaml: string) {
+  return prompts.parse(parse(actorYaml))
 }
 
-/** Each headquarters is an independent faction in the built-in scenarios. */
-export function createCampaign(universeYaml: string, scenarioYaml: string): Campaign {
-  const universe = universeSchema.parse(parse(universeYaml))
-  const { name, objective, actors } = scenarioSchema.parse(parse(scenarioYaml))
-  for (const corridor of universe.corridors) {
-    for (const location of corridor) requireLocation(universe, location)
-  }
-  requireLocation(universe, objective.location)
-  const network = createNetwork(actors)
-  for (const post of network.headquarters) requireLocation(universe, post.definition.location)
-  const world: World = {
+/** Refuse impossible starting conditions before any officer writes or any save is replaced. */
+export async function createCampaign(universeYaml: string, actorYaml: string, scenario: string, models: Models) {
+  const universe = chart.parse(parse(universeYaml))
+  const roles = loadPrompts(actorYaml)
+  const setup = await models.generate('system', prompt(roles, 'system', 'setup'), {
     universe,
-    hour: 0,
-    formations: {},
-    control: Object.fromEntries(network.headquarters.map(({ definition }) => [definition.location, definition.id])),
+    scenario,
+    responsibilities: {
+      admiral: roles.admiral,
+      chart: roles.chart,
+      chief: roles.chief,
+      aide: roles.aide,
+      commander: roles.commander,
+      officer: roles.officer,
+    },
+  }, opening)
+  if (setup.fleets.length < 2 || new Set(setup.fleets.map(fleet => fleet.name)).size !== setup.fleets.length) {
+    throw new Error('The scenario needs distinct opposing fleets.')
   }
-  for (const { definition: actor, mission } of network.leaves) {
-    const headquarters = findHeadquarters(network, actor.headquarters)
-    requireLocation(universe, actor.start)
-    requireLocation(universe, mission.target)
-    const position = { ...universe.locations[actor.start]! }
-    world.formations[actor.id] = {
-      faction: actor.headquarters,
-      depot: headquarters.definition.location,
-      position,
-      course: translateOrder(mission),
-      legs: planRoute(universe, position, mission.target, false),
-      cohesion: actor.cohesion,
-      supply: actor.supply,
-      engaged: false,
+  const human = setup.fleets[0]!
+  const game: Campaign = {
+    name: setup.name,
+    prompts: roles,
+    player: human.headquarters.name,
+    actors: {},
+    world: {
+      hour: 0,
+      universe,
+      formations: {},
+      control: {},
+    },
+    packets: [],
+    sent: [],
+    couriers: Math.max(1, Math.min(8, Math.round(setup.couriers))),
+    notes: [],
+    reminders: [],
+    pinned: '',
+    conversation: [],
+    rules: [],
+  }
+  /** Bind each private brief to a unique address and an empty inbox. */
+  function register(profile: Actor['person'], role: Role, fleet = human, plan: Officer['plan'] = []) {
+    if (!profile.name.trim() || profile.name in game.actors) throw new Error('Duplicate or empty actor name.')
+    const post = {
+      person: profile,
+      fleet: fleet.name,
+      home: fleet.depot,
+      memory: '',
+      inbox: [],
+      history: [],
+      circumstances: [],
+      pending: [],
+    }
+    game.actors[profile.name] = role === 'officer' ? {
+      ...post,
+      role,
+      plan,
+      log: [],
+    } : {
+      ...post,
+      role,
     }
   }
-  occupyPorts(world)
-  runActors(world, network, objective.location)
-  return {
-    name,
-    objective,
-    world,
-    network,
+  for (const role of ['admiral', 'chart', 'chief', 'aide'] as const) register(setup[role], role)
+  for (const fleet of setup.fleets) {
+    if (!fleet.officers.length || !Object.hasOwn(universe.locations, fleet.depot)) throw new Error('Invalid fleet or depot.')
+    register(fleet.headquarters, fleet === human ? 'human' : 'commander', fleet)
+    game.world.control[fleet.depot] = fleet.name
+    for (const { person, start, supply, orders } of fleet.officers) {
+      register(person, 'officer', fleet, [orders])
+      if (!Object.hasOwn(universe.locations, start) || !Object.hasOwn(universe.locations, orders.destination)) {
+        throw new Error('A starting formation or its destination is outside the chart.')
+      }
+      const { condition, ...course } = orders
+      const formation = game.world.formations[person.name] = {
+        faction: fleet.name,
+        depot: fleet.depot,
+        position: { ...universe.locations[start]! },
+        course,
+        legs: [],
+        cohesion: 100,
+        supply: Math.max(0, Math.min(48, supply)),
+        engaged: false,
+      }
+      setCourse(universe, formation, course)
+      if (orders.type === 'deploy' && start === orders.destination) game.world.control[start] = fleet.name
+    }
   }
+  await openingMail(game, models)
+  return game
 }

@@ -1,126 +1,123 @@
-/** Leaf agents turn correspondence and local sightings into physical commands and reports. */
+/** A field officer turns private correspondence and local observations into orders for one formation. */
+import { z } from 'zod'
 import type { Command } from '../engine/world.js'
-import type { Observation } from '../engine/visibility.js'
-import { createActor, type LeafState, type Order, type Report } from './common.js'
+import type { Models } from '../model.js'
+import { escalation, mission, prompt, type Campaign, type Fix, type Officer, type perspective } from './common.js'
+import { letterBody } from './mail.js'
 
-/** Translate intent into one course for the asset attached to this post. */
-export function translateOrder(order: Order): Command {
-  const course = {
-    destination: order.target,
-    forced: order.forced,
-    direct: order.direct,
-  }
-  switch (order.intent) {
-    case 'secure': return {
-      type: 'deploy',
-      ...course,
-    }
-    case 'scout': return {
-      type: 'reconnoiter',
-      ...course,
-    }
-    case 'return': return {
-      type: 'withdraw',
-      ...course,
-    }
-  }
-}
+const interpretation = letterBody.extend({
+  memory: z.string(),
+  plan: z.array(mission),
+  escalation,
+})
 
-/** Apply standing instructions using only this formation's local information. */
-function withdrawalReason(state: LeafState, observation: Observation, depot: string) {
-  if (state.retiring) return
-  if (observation.cohesion <= state.definition.withdrawAtCohesion) return 'Line breaking'
-  if (state.mission.intent === 'scout' && observation.closeContact) return 'Enemy screen closing'
-  if (observation.supply <= 10 && observation.location !== depot) return 'Stores low'
-}
+export type LeafAction =
+  | { type: 'course', command: Command }
+  | { type: 'report', body: string }
+  | { type: 'escalate', request: NonNullable<z.infer<typeof escalation>> }
 
-/** Standing instructions continue between mail reviews, including during an engagement. */
-export function applyStandingOrders(state: LeafState, observation: Observation, depot: string) {
-  if (state.retiring && observation.location === depot && observation.cohesion >= 95 && observation.supply >= 44) {
-    state.retiring = false
-    state.notice = 'Refit complete. Available for orders.'
-  }
-  const reason = withdrawalReason(state, observation, depot)
-  if (!reason) return
-  state.retiring = true
-  state.mission = {
-    corps: state.definition.callsign,
-    intent: 'return',
-    target: depot,
+/** Keep conditions in the officer's plan. The engine receives only the chosen physical course. */
+function courseFor(officer: Officer, action: string): Command | undefined {
+  if (action === 'continue') return
+  if (action === 'withdraw') return {
+    type: 'withdraw',
+    destination: officer.home,
     direct: false,
     forced: false,
   }
-  state.notice = reason + '. Withdrawing to refit.'
-  return translateOrder(state.mission)
+  const task = officer.plan.find((_, index) => action === 'task' + index)
+  if (!task) throw new Error('Unknown mission choice.')
+  const { condition, ...course } = task
+  return course
 }
 
-/** Express only the detail resolved by the local sensors. */
-function describeContact(observation: Observation) {
-  if (!observation.strength) return ''
-  let strength = observation.strength === 1 ? 'a hostile column' : 'multiple hostile columns'
-  if (observation.precise) {
-    strength = `${observation.strength} enemy formation${observation.strength === 1 ? '' : 's'}`
+/** Read new orders once and let local decisions continue between letters. */
+export async function leafActor(
+  officer: Officer,
+  view: ReturnType<typeof perspective>,
+  observation: Fix,
+  prompts: Campaign['prompts'],
+  models: Models,
+): Promise<LeafAction[]> {
+  const { engaged, location, strength, sectors, supply, closeContact, factions } = observation
+  const signal = JSON.stringify([location, engaged, strength, sectors, factions, closeContact, Math.floor(supply / 12)])
+  const mail = officer.inbox.length > 0
+  if (!mail && signal === officer.lastSignal && view.hour % (engaged ? 1 : 4)) return []
+
+  const actions: LeafAction[] = []
+  let answer: string | undefined
+  if (mail) {
+    const instructions = prompt(prompts, 'correspondence', 'officer', 'escalation')
+    const result = await models.generate('character', instructions, {
+      ...view,
+      incoming: officer.inbox,
+      observation,
+      plan: officer.plan,
+      recentActions: officer.log,
+    }, interpretation)
+    if (result.plan.some(task => !Object.hasOwn(view.chart.locations, task.destination))) {
+      throw new Error('An officer proposed an uncharted destination.')
+    }
+    if (result.plan.length) officer.plan = result.plan
+    officer.memory = result.memory
+    answer = result.body
+    if (result.escalation) actions.push({
+      type: 'escalate',
+      request: result.escalation,
+    })
   }
-  return `${strength} near ${observation.sectors.join(' / ')}`
-}
 
-/** Describe the formation's condition to its superior. */
-function reportStatus(state: LeafState, observation: Observation, depot: string): Report['status'] {
-  if (state.retiring) return observation.location === depot ? 'refitting' : 'retiring'
-  if (observation.engaged && state.mission.intent === 'secure') return 'engaged'
-  if (observation.moving || observation.location !== state.mission.target) return 'marching'
-  return 'holding'
-}
-
-/** Review orders as a batch, then report changes or send a four-hour position fix. */
-export function leafActor(
-  state: LeafState,
-  depot: string,
-  execute: (command: Command) => void,
-  sendReport: (report: Report) => void,
-) {
-  return createActor(state.inbox, batch => {
-    const fix = batch.find(message => message.type === 'observation')
-    if (!fix) throw new Error('A leaf review needs a local observation.')
-    const { observation } = fix
-    const remarks: string[] = []
-    if (!state.lastReport) remarks.push('Opening disposition.')
-    if (state.notice) remarks.push(state.notice)
-    delete state.notice
-    for (const message of batch) {
-      if (message.type !== 'order') continue
-      const { order } = message
-      state.acknowledged = order.id
-      if (state.retiring) {
-        remarks.push(`#${order.id} declined. Must refit at home first.`)
-        continue
-      }
-      state.mission = order
-      execute(translateOrder(order))
-      remarks.push(`I have your order #${order.id}.`)
-    }
-
-    const contact = describeContact(observation)
-    const status = reportStatus(state, observation, depot)
-    const last = state.lastReport
-    if (!remarks.length && last?.contact === contact && last.status === status
-        && observation.observed - last.observed < 4) return
-    const report: Report = {
-      corps: state.definition.callsign,
-      observed: observation.observed,
-      received: observation.observed,
-      reviewed: observation.observed,
-      position: observation.position,
-      status,
-      contact,
-      cohesion: Math.round(observation.cohesion),
-      supply: Math.round(observation.supply),
-      message: remarks.join(' '),
-      acknowledged: state.acknowledged,
-      target: state.mission.target,
-      intent: state.mission.intent,
-    }
-    state.lastReport = report
-    sendReport(report)
+  const criteria: Record<string, string> = {
+    continue: 'Maintain course or remain on station',
+    withdraw: 'Disengage and return to the depot',
+  }
+  for (const [index, task] of officer.plan.entries()) criteria['task' + index] = JSON.stringify(task)
+  const choice = await models.decide({
+    officer: officer.person,
+    memory: officer.memory,
+    circumstances: officer.circumstances,
+    recentActions: officer.log,
+    observation,
+    home: officer.home,
+    ordersReceived: mail,
+  }, {
+    action: {
+      type: 'choice',
+      instructions: prompts.troops,
+      criteria,
+    },
+    report: {
+      type: 'noul',
+      instructions: 'A significant development since the last report warrants notifying headquarters now.',
+    },
   })
+  const action = String(choice.action)
+  const command = courseFor(officer, action)
+  if (command) actions.push({
+    type: 'course',
+    command,
+  })
+  officer.lastSignal = signal
+  officer.log = [...officer.log.slice(-5), {
+    hour: view.hour,
+    location,
+    action,
+    course: command ?? observation.course,
+    strength,
+    engaged,
+  }]
+  if (!mail && Number(choice.report) >= 0.7) {
+    const report = await models.generate('character', prompt(prompts, 'correspondence', 'officer'), {
+      ...view,
+      occasion: 'Field report to headquarters',
+      observation,
+      recentActions: officer.log,
+    }, letterBody)
+    answer = report.body
+  }
+  if (answer !== undefined) actions.push({
+    type: 'report',
+    body: answer,
+  })
+  return actions
 }
