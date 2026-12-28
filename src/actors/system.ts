@@ -31,7 +31,6 @@ export async function escalate(game: Campaign, source: Actor, request: z.infer<t
         !Object.hasOwn(game.actors, rule.recipient) || rule.delayHours < 0) {
       throw new Error('The referee returned an unusable rule. No changes committed.')
     }
-    game.rules.push(rule)
   }
   const target = game.actors[Object.hasOwn(game.actors, request.target) ? request.target : rule.recipient]!
   const criteria = Object.fromEntries(rule.outcomes.map((outcome, i) => ['option' + i, outcome.description]))
@@ -49,6 +48,7 @@ export async function escalate(game: Campaign, source: Actor, request: z.infer<t
     },
   })
   const outcome = rule.outcomes[Number(String(answer.outcome).slice(6))]!
+  if (!game.rules.includes(rule)) game.rules.push(rule)
   const received = game.world.hour + Math.max(0.25, rule.delayHours)
   game.packets.push({
     recipient: target.person.name,

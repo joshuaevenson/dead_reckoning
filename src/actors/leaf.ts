@@ -40,9 +40,11 @@ export async function leafActor(
   models: Models,
 ): Promise<LeafAction[]> {
   const { engaged, location, strength, sectors, supply, closeContact, factions } = observation
-  const signal = JSON.stringify([location, engaged, strength, sectors, factions, closeContact, Math.floor(supply / 12)])
+  const signal = JSON.stringify([location, engaged, strength, sectors, factions, closeContact, Math.ceil(supply / 12)])
   const mail = officer.inbox.length > 0
-  if (!mail && signal === officer.lastSignal && view.hour % (engaged ? 1 : 4)) return []
+  // A quiet formation already executing its starting course has no correspondence to reconsider.
+  const watch = engaged ? view.hour % 1 === 0 : officer.history.length > 0 && view.hour % 4 === 0
+  if (!mail && !watch && signal === officer.lastSignal) return []
 
   const actions: LeafAction[] = []
   let answer: string | undefined

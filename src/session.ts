@@ -1,5 +1,5 @@
 /** Maintain the wall clock separately from the simulated campaign and its decisions. */
-import type { Campaign } from './actors/common.js'
+import { player, type Campaign } from './actors/common.js'
 import { restoreNotes } from './actors/human.js'
 import type { Models } from './model.js'
 import { advanceSimulation } from './simulation.js'
@@ -24,13 +24,38 @@ export function begin(campaign: Campaign, now: number): Session {
   }
 }
 
-/** Advance whole steps and retain fractional time for the next check-in. */
-export async function catchUp(session: Session, now: number, models: Models) {
-  if (session.paused) return
+/** Run a turn in isolation. Reading mail and updating the notebook can continue on the live desk. */
+export async function advance(session: Session, hours: number, models: Models) {
+  if (hours === 0) return
+  const game = session.campaign
+  const general = player(game)
+  const waiting = general.inbox.length
+  const next = structuredClone(game)
+  await advanceSimulation(next, hours, models)
+
+  // The simulation only delivers to the human. Keep couriers released and notes made during the turn.
+  const arrivals = player(next)
+  general.inbox.push(...arrivals.inbox.slice(waiting))
+  general.circumstances = arrivals.circumstances
+  next.actors[game.player] = general
+  game.actors = next.actors
+  game.world = next.world
+  game.packets = next.packets
+  game.rules = next.rules
+}
+
+/** Count only whole steps, leaving fractional time for the next check-in. */
+export function elapsedHours(session: Session, now: number) {
+  if (session.paused) return 0
   const stepMilliseconds = stepHours * 3_600_000
-  const steps = Math.max(0, Math.floor((now - session.clock) / stepMilliseconds))
-  await advanceSimulation(session.campaign, steps * stepHours, models)
-  session.clock += steps * stepMilliseconds
+  return Math.max(0, Math.floor((now - session.clock) / stepMilliseconds)) * stepHours
+}
+
+/** Advance the saved wall clock only after the simulation succeeds. */
+export async function catchUp(session: Session, now: number, models: Models) {
+  const hours = elapsedHours(session, now)
+  await advance(session, hours, models)
+  session.clock += hours * 3_600_000
 }
 
 /** Accept only the current campaign save format. */

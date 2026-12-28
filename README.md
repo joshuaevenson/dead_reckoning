@@ -30,6 +30,8 @@ Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `lo
 
 ## What happens between visits
 
+The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing, asking the aide and changing the clock wait for the current turn. Opened letters appear immediately. Your aide adds annotations as they arrive. Quitting allows outstanding updates to finish saving.
+
 The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review. Opening an old chart always shows its original information.
 
 Scouts see farther and avoid battle. Deployed formations fight on contact, lose cohesion faster when outnumbered and can take ports. Forced marches consume extra stores and cohesion. A fleet must control its home depot to resupply there. Ground stays lost until retaken. Travel estimates use reported positions, so a change of course or a fight can invalidate them.
@@ -41,3 +43,5 @@ Scouts see farther and avoid battle. Deployed formations fight on contact, lose 
 - **Field officers** are the leaf actors in `src/actors/leaf.ts`. They translate correspondence into conditional missions for their own formation. Jev selects local actions, flags developments for reporting and adjudicates attempts under existing rules. The runtime applies a selected course and routes reports by courier to the officer's own headquarters.
 
 `src/model.ts` contains the two provider clients. `src/actors/` owns decisions, private mail and the player briefing. `src/engine/` owns physical effects. `src/terminal/` renders the desk. Run `npm run check` to type-check and `npm run build` to compile.
+
+Set `DR_TIMINGS=1` to print each model name and its elapsed request time to standard error. This adds no calls and logs no keys or correspondence.

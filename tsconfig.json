@@ -7,6 +7,7 @@
     "exactOptionalPropertyTypes": true,
     "rootDir": ".",
     "outDir": "dist",
+    "incremental": true,
     "types": ["node"],
     "noEmitOnError": true
   },

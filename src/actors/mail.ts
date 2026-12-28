@@ -82,25 +82,32 @@ export function reply(game: Campaign, sender: Actor, body: string) {
 
 /** Let a port inform the occupying and displaced fleets only. */
 export async function reportTransfers(game: Campaign, changes: Transfer[], models: Models) {
+  const dispatches: Promise<Letter>[] = []
   for (const change of changes) {
     for (const actor of Object.values(game.actors)) {
       if (actor.role !== 'human' && actor.role !== 'commander') continue
       if (actor.fleet !== change.owner && actor.fleet !== change.previous) continue
-      const { body } = await models.generate('character', prompt(game.prompts, 'correspondence', 'port'), {
-        change,
-        to: actor.person.name,
-      }, letterBody)
-      post(game, {
-        type: 'port',
-        from: change.port + ' · Port command',
-        to: actor.person.name,
-        port: change.port,
-        owner: change.owner,
-        written: change.hour,
-        received: 0,
-        body,
-      })
+      dispatches.push(portLetter(game, change, actor.person.name, models))
     }
+  }
+  for (const letter of await Promise.all(dispatches)) post(game, letter)
+}
+
+/** Write both fleets' accounts independently, retaining the order of transfers on the wire. */
+async function portLetter(game: Campaign, change: Transfer, to: string, models: Models): Promise<Letter> {
+  const { body } = await models.generate('character', prompt(game.prompts, 'correspondence', 'port'), {
+    change,
+    to,
+  }, letterBody)
+  return {
+    type: 'port',
+    from: change.port + ' · Port command',
+    to,
+    port: change.port,
+    owner: change.owner,
+    written: change.hour,
+    received: 0,
+    body,
   }
 }
 

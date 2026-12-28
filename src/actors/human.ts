@@ -99,7 +99,11 @@ async function consult(game: Campaign, models: Models, letter?: Letter, question
     chartFixes: view.latest,
     portReports: view.ports,
     contacts: view.contacts,
-    recentMail: view.history.slice(-4),
+    recentMail: view.history.slice(-4).filter(item => item !== letter).map(item => ({
+      from: item.from,
+      written: item.written,
+      body: item.body,
+    })),
     sent: view.sent.slice(-4),
     conversation: game.conversation,
   }
@@ -121,12 +125,12 @@ async function consult(game: Campaign, models: Models, letter?: Letter, question
   return result.text
 }
 
-/** Reading a sealed letter releases its courier and files the aide's notes beside it. */
+/** Open mail immediately. An interrupted annotation can be retried without releasing another courier. */
 export async function readLetter(game: Campaign, index: number, models: Models) {
   const general = player(game)
-  if (index !== general.history.length || !general.inbox.length) return
-  fileMail(general, 1)
-  const letter = general.history[index]!
+  if (index === general.history.length && general.inbox.length) fileMail(general, 1)
+  const letter = general.history[index]
+  if (!letter || letter.context !== undefined) return
   letter.context = await consult(game, models, letter)
 }
 

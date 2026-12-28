@@ -1,8 +1,7 @@
 /** Navigate correspondence without interpreting the player's prose or seeing hidden positions. */
-import { askAide, playerBriefing, readLetter, sign, type Briefing } from '../actors/human.js'
+import { askAide, playerBriefing, sign, type Briefing } from '../actors/human.js'
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
-import { advanceSimulation } from '../simulation.js'
 import { renderMap, renderPositions, renderRoute } from './map.js'
 import { divider, layout, notebook } from './paper.js'
 
@@ -29,6 +28,11 @@ const titles = {
   aide: 'Aide',
 }
 
+/** Slow work that can run while the player continues to use the desk. */
+export type DeskTask =
+  | { type: 'read', index: number }
+  | { type: 'advance', hours: number }
+
 export class Desk {
   page: 'home' | 'mail' | 'choose' | 'write' | 'sign' | 'ask' | 'answer' | 'archive' = 'home'
   index = -1
@@ -36,6 +40,8 @@ export class Desk {
   body = ''
   answer = ''
   notice = ''
+  advancing: Promise<void> | undefined
+  annotating = new Set<number>()
   sheet = 0
   more = false
   returnSheet = 0
@@ -74,6 +80,7 @@ export class Desk {
       title = 'Letter ' + (this.index + 1) + '/' + (view.history.length + view.unread) +
         '    From ' + letter.from + (contact ? '  ·  ' + titles[contact.role] : '')
       content = renderLetter(view, this.index, width)
+      if (this.annotating.has(this.index)) content += '\n\nYour aide is taking notes…'
       keys = '[Enter] Next    [P] Prev' + (letter.type === 'chart' ? '    [M] Chart' : '') +
         '    [W] Write    [A] Ask aide    [H] Home'
     } else if (this.page === 'choose') {
@@ -96,8 +103,9 @@ export class Desk {
       content = this.answer
       keys = '[A] Ask aide    [W] Write    [H] Home'
     }
+    const status = this.advancing ? 'Updating campaign…' : session.paused ? 'Paused' : ''
     const page = layout(view, {
-      header: title + '    ·    H+' + view.hour + (session.paused ? '    ·    Paused' : ''),
+      header: title + '    ·    H+' + view.hour + (status ? '    ·    ' + status : ''),
       content,
       notice: this.notice,
       keys,
@@ -113,7 +121,7 @@ export class Desk {
   }
 
   /** Keep navigation shortcuts out of free text, including letters consisting of a single word. */
-  async respond(session: Session, text: string, models: Models) {
+  async respond(session: Session, text: string, models: Models): Promise<DeskTask | void> {
     const game = session.campaign
     const view = playerBriefing(game)
     const key = text.trim().toLowerCase()
@@ -156,6 +164,7 @@ export class Desk {
       if (key === '/cancel') {
         this.page = this.page === 'ask' && this.index >= 0 ? 'mail' : 'home'
       } else if (key && this.page === 'ask') {
+        await this.advancing
         this.answer = await askAide(game, text, this.index, models)
         this.page = 'answer'
       } else if (key) {
@@ -175,6 +184,7 @@ export class Desk {
       this.page = 'write'
     } else if (this.page === 'sign') {
       if (key === '1') {
+        await this.advancing
         sign(game, this.recipient, this.body)
         this.notice = 'Courier dispatched to ' + this.recipient + '. Type sent to reread your letter.'
         this.page = 'home'
@@ -200,13 +210,22 @@ export class Desk {
         this.notice = 'No more letters in that direction.'
         return
       }
-      await readLetter(game, next, models)
       this.index = next
       this.page = 'mail'
+      if (view.history[next]?.context !== undefined) return
+      return {
+        type: 'read',
+        index: next,
+      }
     } else if (key === '4' || key.startsWith('wait ')) {
       const hours = key === '4' ? 4 : Number(key.slice(5))
-      await advanceSimulation(game, hours, models)
+      if (this.advancing) throw new Error('The campaign is already advancing.')
+      return {
+        type: 'advance',
+        hours,
+      }
     } else if (['5', 'pause', 'resume'].includes(key)) {
+      await this.advancing
       session.paused = key === '5' ? !session.paused : key === 'pause'
       session.clock = Date.now()
     } else if (key.startsWith('remember ')) {
