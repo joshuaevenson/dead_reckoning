@@ -51,10 +51,11 @@ interface Paper {
   letterSheet: number
   noteLine: number | undefined
   reading: boolean
+  changes: string
   sheet: number
 }
 
-/** Prefer paragraph boundaries, especially before an annotation or the chart's troop list. */
+/** Prefer paragraph boundaries, especially before a chart's troop list. */
 function paginate(lines: string[], size: number) {
   const pages: string[][] = []
   let start = 0
@@ -117,7 +118,14 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const desk = paper.writing || (paper.spacious && available >= 5)
   const shortcut = paper.composing ? '/notes' : '[N]'
   const preview = paper.notesOpen ? [] : [...gap, divider(width, shortcut + ' Notebook')]
-  if (!desk && !paper.notesOpen) {
+  if (paper.reading && paper.changes) {
+    const changes = wrap(paper.changes, width)
+    if (document.length + preview.length + changes.length <= space) {
+      preview.splice(gap.length, 1, divider(width, shortcut + ' Notebook updates'), ...changes)
+    } else {
+      document.push('', divider(width, 'Notebook updates'), ...changes)
+    }
+  } else if (!desk && !paper.notesOpen && !paper.reading) {
     const budget = Math.min(Math.floor(rows / 6), available)
     const entry = entries.slice(0, 2).find(lines => lines.length <= budget)
     if (entry) preview.push(...entry)

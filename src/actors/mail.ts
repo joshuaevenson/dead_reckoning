@@ -4,7 +4,7 @@ import { collectArrivals, deliveryHour } from '../engine/communication.js'
 import type { Transfer } from '../engine/territory.js'
 import { observeFormation } from '../engine/visibility.js'
 import type { Models } from '../model.js'
-import { colleagues, prompt, type Actor, type Campaign, type Letter } from './common.js'
+import { colleagues, prompt, type Actor, type Campaign, type Fix, type Letter } from './common.js'
 import { applyEffect } from './system.js'
 
 export const letterBody = z.object({ body: z.string() })
@@ -14,8 +14,48 @@ export function fix(game: Campaign, actor: Actor) {
   const formation = game.world.formations[actor.person.name]!
   return {
     ...observeFormation(game.world, formation),
-    course: formation.course,
+    course: { ...formation.course },
   }
+}
+
+/** Plot each artifact by observation time. A delayed chart cannot displace a newer field fix. */
+export function artifacts(letters: Letter[], fleet: string) {
+  const latest: Record<string, Fix> = {}
+  const ports: Record<string, { written: number, ours: boolean }> = {}
+  for (const letter of letters) {
+    if (letter.type === 'port' && (ports[letter.port]?.written ?? -1) <= letter.written) {
+      ports[letter.port] = {
+        written: letter.written,
+        ours: letter.owner === fleet,
+      }
+    }
+    if (letter.type === 'report' || letter.type === 'chart') {
+      const fixes = letter.type === 'chart' ? letter.chart : { [letter.from]: letter.fix }
+      for (const [name, report] of Object.entries(fixes)) {
+        if (!latest[name] || latest[name].observed < report.observed) latest[name] = report
+      }
+    }
+  }
+  return {
+    latest,
+    ports,
+  }
+}
+
+/** Field posts enclose local readings. A chart exchange carries only fixes known at dispatch. */
+function enclosure(game: Campaign, sender: Actor, recipient: Actor) {
+  if (sender.role === 'officer') return {
+    type: 'report' as const,
+    fix: fix(game, sender),
+  }
+  if (sender.role === 'chart' || recipient.role === 'chart') {
+    const mail = sender.role === 'chart' ? [...sender.history, ...sender.inbox] : sender.history
+    return {
+      type: 'chart' as const,
+      chart: artifacts(mail, sender.fleet).latest,
+    }
+  }
+  return { type: 'letter' as const }
 }
 
 /** Route mail using actual positions without revealing transit times to the sender. */
@@ -44,7 +84,7 @@ export function send(game: Campaign, sender: Actor, to: string, body: string) {
     written: game.world.hour,
   }
   post(game, {
-    type: 'letter',
+    ...enclosure(game, sender, recipient),
     from: sender.person.name,
     received: 0,
     ...order,
@@ -57,26 +97,15 @@ export function send(game: Campaign, sender: Actor, to: string, body: string) {
 export function reply(game: Campaign, sender: Actor, body: string) {
   const general = colleagues(game, sender).find(actor => actor.role === 'human' || actor.role === 'commander')!
   const order = sender.inbox.find(letter => letter.from === general.person.name)
-  const message = {
+  post(game, {
+    ...enclosure(game, sender, general),
     from: sender.person.name,
     to: general.person.name,
     written: game.world.hour,
     received: 0,
     body,
     ...(order ? { acknowledges: order.written } : {}),
-  }
-  if (sender.role === 'officer') {
-    post(game, {
-      ...message,
-      type: 'report',
-      fix: fix(game, sender),
-    })
-  } else {
-    post(game, {
-      ...message,
-      type: 'letter',
-    })
-  }
+  })
   fileMail(sender)
 }
 

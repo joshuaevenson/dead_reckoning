@@ -65,13 +65,19 @@ export interface Fix extends Observation {
 }
 
 export const assessment = z.object({
-  situation: z.string(),
-  decisions: z.array(z.string()),
+  situation: z.string().max(150),
+  decision: z.string().max(90).nullable(),
   advice: z.array(z.object({
     from: z.string(),
-    recommendation: z.string(),
-  })),
+    recommendation: z.string().max(80),
+  })).max(2),
 })
+
+/** Dated artifacts travel inside the same envelope as the sender's words. */
+export type Artifact =
+  | { type: 'chart', chart: Record<string, Fix> }
+  | { type: 'report', fix: Fix }
+  | { type: 'port', port: string, owner: string }
 
 export type Letter = {
   from: string
@@ -83,12 +89,7 @@ export type Letter = {
   context?: string
   notes?: string[]
   assessment?: z.infer<typeof assessment>
-} & (
-  | { type: 'letter' }
-  | { type: 'chart', chart: Record<string, Fix> }
-  | { type: 'report', fix: Fix }
-  | { type: 'port', port: string, owner: string }
-)
+} & ({ type: 'letter' } | Artifact)
 
 export interface Dispatch {
   to: string

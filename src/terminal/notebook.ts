@@ -27,36 +27,52 @@ export function identify(view: Briefing, text: string) {
   return text
 }
 
-/** Keep each short entry and the plot together when turning notebook pages. */
+/** Keep one line per judgement so the desk can highlight just the changed entries. */
+function brief(assessment: Briefing['assessment']) {
+  if (!assessment) return []
+  const lines = ['Situation   ' + assessment.situation]
+  if (assessment.decision) lines.push('Decide   ' + assessment.decision)
+  for (const item of assessment.advice) lines.push(item.from + ' — ' + item.recommendation)
+  return lines
+}
+
+/** Show the actual additions once, without asking the aide to paraphrase the letter. */
+export function notebookChanges(before: Briefing, after: Briefing) {
+  const previous = brief(before.assessment)
+  const added = brief(after.assessment).filter(line => !previous.includes(line))
+  const lines = added.map(line => identify(after, line))
+  const letter = after.history.at(-1)!
+  if (letter.type === 'chart') {
+    const names = Object.keys(letter.chart).filter(name => before.latest[name] !== after.latest[name])
+    if (names.length) lines.push('Chart updated · Field officers ' + names.join(', '))
+  }
+  if (letter.type === 'report' && before.latest[letter.from] !== after.latest[letter.from]) {
+    lines.push(renderPositions(after.universe, { [letter.from]: letter.fix }))
+  }
+  if (letter.type === 'port' && before.ports[letter.port]?.written !== after.ports[letter.port]?.written) {
+    lines.push('Chart · ' + letter.port + ' held by ' + letter.owner + ' at H+' + letter.written)
+  }
+  return lines.join('\n')
+}
+
+/** Keep the current state here and leave transcripts and order text in the desk records. */
 export function notebook(view: Briefing, width: number) {
   const sections: string[] = []
-  /** Leave the chart grid and tabular formation labels aligned. */
-  function add(text: string) {
-    sections.push(identify(view, text))
-  }
-  const assessment = view.assessment
-  if (view.pinned) add('★ ' + view.pinned)
-  if (assessment) add('Situation   ' + assessment.situation)
-  if (assessment?.decisions.length) add('Decide   ' + assessment.decisions.join('\n         '))
-  if (view.history.length) sections.push(renderDiagram(view, width))
-  if (assessment?.advice.length) {
-    const advice = assessment.advice.map(item => item.from + ' — ' + item.recommendation)
-    add('Advice\n' + advice.join('\n\n'))
-  }
+  if (view.pinned) sections.push(identify(view, '★ ' + view.pinned))
+  for (const line of brief(view.assessment)) sections.push(identify(view, line))
   if (view.pending.length) {
-    const orders = view.pending.map(item => 'H+' + item.written + ' → ' + item.to + ' — ' + item.body)
-    add('Awaiting replies\n' + orders.join('\n'))
+    const orders = view.pending.map(item => item.to + ' H+' + item.written)
+    sections.push(identify(view, 'Awaiting replies   ' + orders.join(' · ')))
   }
   if (view.reminders.length) {
-    add('Reminders\n' + view.reminders.map((note, i) => (i + 1) + '. ' + note).join('\n'))
+    sections.push(identify(view, 'Reminders\n' + view.reminders.map((note, i) => (i + 1) + '. ' + note).join('\n')))
   }
-  if (Object.keys(view.latest).length) {
-    sections.push('Field officers · Reported positions\n' + renderPositions(view.universe, view.latest))
+  const strength = Object.keys(view.latest).length
+  if (strength || Object.keys(view.ports).length) sections.push(renderDiagram(view, width))
+  if (strength) {
+    const fleet = 'Fleet strength · ' + strength + (strength === 1 ? ' formation' : ' formations') + ' reported'
+    sections.push(fleet + '\n' + renderPositions(view.universe, view.latest))
   }
-  for (let i = view.conversation.length - 2; i >= 0; i -= 2) {
-    const heading = i === view.conversation.length - 2 ? 'Consultations · Newest first\n' : ''
-    add(heading + 'You — ' + view.conversation[i] + '\nAide — ' + view.conversation[i + 1])
-  }
-  if (!assessment) view.previousNotes.forEach(add)
-  return sections.length ? sections : ['Open a letter to start your notebook.']
+  if (sections.length) return sections
+  return [view.history.length ? 'Updating the brief…' : 'Open a letter to start your notebook.']
 }

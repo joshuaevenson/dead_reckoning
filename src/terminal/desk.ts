@@ -3,19 +3,18 @@ import { askAide, playerBriefing, readLetter, sign, type Briefing } from '../act
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
 import { renderMap, renderPositions, renderRoute } from './map.js'
-import { identify, titles } from './notebook.js'
-import { divider, layout } from './paper.js'
+import { identify, notebookChanges, titles } from './notebook.js'
+import { layout } from './paper.js'
 
-/** Separate the author's words from any field report and the aide's marginal note. */
-function renderLetter(view: Briefing, index: number, width: number) {
+/** Keep the original field artifact accessible even when a later fix has superseded it. */
+function renderLetter(view: Briefing, index: number, changes: string) {
   const letter = view.history[index]!
   const lines = []
   if (letter.written !== view.hour) lines.push('Written H+' + letter.written + '   ·   Received H+' + letter.received, '')
   lines.push(letter.body)
-  if (letter.type === 'report') {
+  if (letter.type === 'report' && !(changes && view.latest[letter.from] === letter.fix)) {
     lines.push('', renderPositions(view.universe, { [letter.from]: letter.fix }))
   }
-  if (letter.context) lines.push('', divider(width, 'Your aide'), '', identify(view, letter.context))
   return lines.join('\n')
 }
 
@@ -28,6 +27,7 @@ export type DeskTask = {
 export class Desk {
   page: 'home' | 'mail' | 'choose' | 'write' | 'sign' | 'ask' | 'answer' | 'archive' = 'home'
   index = -1
+  private changes = ''
   recipient = ''
   body = ''
   answer = ''
@@ -78,7 +78,7 @@ export class Desk {
       const contact = view.contacts.find(person => person.name === letter.from)
       title = 'Letter ' + (this.index + 1) + '/' + (view.history.length + view.unread) +
         '    From ' + letter.from + (contact ? '  ·  ' + titles[contact.role] : '')
-      content = renderLetter(view, this.index, width)
+      content = renderLetter(view, this.index, this.changes)
       keys = '[Enter] Next    [P] Prev' + (letter.type === 'chart' ? '    [M] Chart' : '') +
         '    [W] Write    [A] Ask aide    [H] Home'
     } else if (this.page === 'choose') {
@@ -92,7 +92,7 @@ export class Desk {
       keys = this.page === 'write' ? 'Write freely. Press Enter to review.    /cancel to discard'
         : '[1] Sign & send    [2] Add a line    [3] Rewrite    [H] Discard'
     } else if (this.page === 'ask' || this.page === 'answer') {
-      title = this.page === 'answer' ? 'Your aide    ·    Saved in notebook' : 'Your aide'
+      title = this.page === 'answer' ? 'Your aide    ·    Saved in consultations' : 'Your aide'
       content = this.page === 'answer' ? identify(view, this.answer) : 'Ask your aide' + (letter ? ' about the letter from ' + letter.from : '')
       keys = this.page === 'ask' ? 'Ask a question or give an instruction.    /cancel to return'
         : '[S] Pin answer    [A] Ask aide    [B] Back    [H] Home'
@@ -114,6 +114,7 @@ export class Desk {
       letterSheet: this.letterSheet,
       noteLine: this.noteLine,
       reading: !this.overlay && this.page === 'mail',
+      changes: this.changes,
       sheet: this.sheet,
     }, width, rows)
     this.noteLine = page.noteLine
@@ -224,7 +225,9 @@ export class Desk {
         if (!this.preparing || this.page === 'mail') this.notice = 'No more letters in that direction.'
         return
       }
+      const opening = next === view.history.length
       readLetter(game, next)
+      this.changes = opening ? notebookChanges(view, playerBriefing(game)) : ''
       this.index = next
       this.page = 'mail'
     } else if (key === '4' || key.startsWith('wait ')) {
@@ -254,6 +257,13 @@ export class Desk {
 
 /** Consult the public chart and filed correspondence without calling a model. */
 function archive(view: Briefing, key: string) {
+  if (key === 'consultations') {
+    const entries = []
+    for (let i = view.conversation.length - 2; i >= 0; i -= 2) {
+      entries.push('You — ' + view.conversation[i] + '\nAide — ' + view.conversation[i + 1])
+    }
+    return entries.join('\n\n') || 'No consultations yet.'
+  }
   if (key === 'old notes') return view.previousNotes.map(note => identify(view, note)).join('\n\n') || 'No earlier notebook.'
   if (key === 'sent') return view.sent.map(item => 'H+' + item.written + ' → ' + item.to + '\n' + item.body).join('\n\n') || 'No letters sent.'
   if (key === 'log') return view.history.map(item => 'H+' + item.written + ' · ' + item.from + '\n' + item.body).join('\n\n') || 'No letters opened.'
@@ -264,6 +274,6 @@ function archive(view: Briefing, key: string) {
     if (!name || !port) throw new Error('Use route <surname> <port> after opening a chart or report.')
     return renderRoute(view, name, port, args.includes('direct'), args.includes('forced'))
   }
-  return 'mail · map · notes · old notes · sent · log · route <surname> <port> [direct] [forced]\n' +
+  return 'mail · map · notes · old notes · consultations · sent · log · route <surname> <port> [direct] [forced]\n' +
     'remember <text> · forget <number> · unpin · pause · resume · wait <hours> · quit'
 }

@@ -23,9 +23,13 @@ export function renderPositions(universe: Universe, fixes: Briefing['latest']) {
     const legs = planRoute(universe, fix.position, destination, direct)
     const eta = fix.observed + estimateHours(universe, fix.position, legs, forced)
     const position = describePosition(universe, fix.position)
-    const course = fix.moving ? ' → ' + destination + (fix.engaged ? ' · fighting' : ' · est. H+' + eta) : ''
-    const duty = type === 'reconnoiter' ? 'Scouting' : type === 'withdraw' ? 'Returning' : 'Line'
-    return name.padEnd(11) + ' ' + duty.padEnd(11) + position + course + '  ·  stores ' + fix.supply + '  ·  fix H+' + fix.observed
+    const course = fix.moving ? ' → ' + destination + (fix.engaged ? '' : ' est. H+' + eta) : ''
+    const duty = type === 'reconnoiter' ? 'Scout' : type === 'withdraw' ? 'Returning' : 'Line'
+    const enemy = fix.strength === 0 ? '' : ' · Enemy ' + fix.strength + (!fix.precise && fix.strength === 2 ? '+' : '') +
+      ' near ' + fix.sectors.join(', ') + (fix.factions.length ? ' (' + fix.factions.join(', ') + ')' : '')
+    return 'H+' + fix.observed + '  ' + duty + ' ' + name + ' · ' + position + course +
+      ' · cohesion ' + Math.round(fix.cohesion) + '% · supply ' + fix.supply + '/48' +
+      (fix.engaged ? ' · fighting' : '') + enemy
   }).join('\n')
 }
 
