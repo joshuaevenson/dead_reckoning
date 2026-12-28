@@ -1,7 +1,8 @@
 /** The referee turns a prose scenario into private actor briefs and initial physical dispositions. */
 import { parse } from 'yaml'
 import { z } from 'zod'
-import { mission, person, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
+import { mission, person, player, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
+import { dispositions } from './actors/mail.js'
 import { setCourse } from './engine/movement.js'
 import type { Models } from './model.js'
 
@@ -26,6 +27,7 @@ const opening = z.object({
     officers: z.array(z.object({
       person,
       start: z.string(),
+      ships: z.int().min(1).max(100),
       supply: z.number(),
       orders: mission,
     })),
@@ -70,6 +72,7 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
     },
     packets: [],
     openingPending: true,
+    openingChart: {},
     incoming: [],
     sent: [],
     couriers: Math.max(1, Math.min(8, Math.round(setup.couriers))),
@@ -107,7 +110,7 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
     if (!fleet.officers.length || !Object.hasOwn(universe.locations, fleet.depot)) throw new Error('Invalid fleet or depot.')
     register(fleet.headquarters, fleet === human ? 'human' : 'commander', fleet)
     game.world.control[fleet.depot] = fleet.name
-    for (const { person, start, supply, orders } of fleet.officers) {
+    for (const { person, start, ships, supply, orders } of fleet.officers) {
       register(person, 'officer', fleet, [orders])
       if (!Object.hasOwn(universe.locations, start) || !Object.hasOwn(universe.locations, orders.destination)) {
         throw new Error('A starting formation or its destination is outside the chart.')
@@ -115,6 +118,7 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
       const { condition, ...course } = orders
       const formation = game.world.formations[person.name] = {
         faction: fleet.name,
+        ships,
         depot: fleet.depot,
         position: { ...universe.locations[start]! },
         course,
@@ -127,5 +131,6 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
       if (orders.type === 'deploy' && start === orders.destination) game.world.control[start] = fleet.name
     }
   }
+  game.openingChart = dispositions(game, player(game))
   return game
 }

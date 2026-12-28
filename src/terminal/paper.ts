@@ -22,8 +22,8 @@ export function divider(width: number, label = '') {
   return (label ? '── ' + label + ' ' : '').padEnd(width, '─')
 }
 
-/** Keep a shortcut and its description on the same line where space permits. */
-function shortcuts(keys: string, width: number) {
+/** Keep each shortcut or roster entry on the same line where space permits. */
+function groupedLines(keys: string, width: number) {
   const lines: string[] = []
   for (const row of keys.split('\n')) {
     let line = ''
@@ -41,6 +41,7 @@ function shortcuts(keys: string, width: number) {
 
 interface Paper {
   header: string
+  home: boolean
   content: string
   notice: string
   keys: string
@@ -51,10 +52,11 @@ interface Paper {
   letterSheet: number
   noteLine: number | undefined
   reading: boolean
+  changes: string
   sheet: number
 }
 
-/** Prefer paragraph boundaries, especially before an annotation or the chart's troop list. */
+/** Prefer paragraph boundaries, especially before a chart's troop list. */
 function paginate(lines: string[], size: number) {
   const pages: string[][] = []
   let start = 0
@@ -105,7 +107,7 @@ function letterPage(document: string[], room: number, requested: number) {
 export function layout(view: Briefing, paper: Paper, width: number, rows: number) {
   const title = [...wrap(paper.header, width), divider(width)]
   if (rows >= 20 && (!paper.spacious || rows > 24)) title.push('')
-  const keys = shortcuts(paper.keys, width)
+  const keys = groupedLines(paper.keys, width)
   const document = wrap([paper.notice, paper.content].filter(Boolean).join('\n\n'), width)
   const space = Math.max(1, rows - title.length - keys.length - 4)
   const entries = notebook(view, width).map(entry => wrap(entry, width))
@@ -114,12 +116,29 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const letter = paper.writing ? letterPage(document, room, paper.letterSheet) : undefined
   const content = letter?.lines ?? document
   const available = Math.max(1, room - (letter?.height ?? content.length))
-  const desk = paper.writing || (paper.spacious && available >= 5)
+  const desk = paper.writing || paper.home || (paper.spacious && available >= 5)
+  // Fit ship counts alongside the map on short desks. The full table remains under N.
+  if (paper.home && Object.keys(view.latest).length && entries[0]!.length + entries[1]!.length + 1 > available) {
+    const sizes = Object.entries(view.latest).map(([name, fix]) => name + ' ' + fix.ships)
+    const heading = view.standardComplements ? 'Ships (standard)' : 'Ships'
+    const summary = groupedLines([heading, ...sizes].join('   '), width)
+    const diagram = entries[0]!
+    const fits = diagram.length + summary.length + 1 <= available
+    entries.splice(0, 2, ...(fits ? [diagram, summary] : [summary, diagram]))
+  }
   const shortcut = paper.composing ? '/notes' : '[N]'
   const preview = paper.notesOpen ? [] : [...gap, divider(width, shortcut + ' Notebook')]
-  if (!desk && !paper.notesOpen) {
+  if (paper.reading && paper.changes) {
+    const changes = wrap(paper.changes, width)
+    if (document.length + preview.length + changes.length <= space) {
+      preview.splice(gap.length, 1, divider(width, shortcut + ' Notebook updates'), ...changes)
+    } else {
+      document.push('', divider(width, 'Notebook updates'), ...changes)
+    }
+  } else if (!desk && !paper.notesOpen && !paper.reading) {
     const budget = Math.min(Math.floor(rows / 6), available)
-    const entry = entries.slice(0, 2).find(lines => lines.length <= budget)
+    // The first entry is the permanent map. Preview the brief beneath other documents.
+    const entry = entries.slice(1, 3).find(lines => lines.length <= budget)
     if (entry) preview.push(...entry)
   }
   const pages = paper.notesOpen ? notePages(entries, space)
@@ -146,7 +165,7 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
     const back = sheet > 0 ? (paper.composing ? '  /prev' : '  [<]') : ''
     const next = more ? (paper.composing ? '  /more' : '  [>]') : ''
     label = (width < 46 ? '' : 'Page ') + (sheet + 1) + '/' + pages.length + back + next
-    if (more && paper.reading) keys[0] = keys[0]!.replace('[Enter] Next', '[Enter] More')
+    if (more && paper.reading) keys[0] = keys[0]!.replace(/\[Enter\] (Next|Home)/, '[Enter] More')
   }
   const page = pages[sheet]!
   const heading = width < 46 && label ? shortcut + ' ' + label.replace(/  /g, ' ') : (shortcut + ' Notebook   ' + label).trim()
