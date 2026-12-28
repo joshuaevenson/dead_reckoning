@@ -24,7 +24,7 @@ export async function advanceSimulation(campaign: Campaign, hours: number, model
     }
     resolveCombat(formations)
     for (const formation of formations) updateLogistics(world, formation)
-    await reportTransfers(campaign, occupyPorts(world), models)
-    await runActors(campaign, models)
+    const changes = occupyPorts(world)
+    await Promise.all([reportTransfers(campaign, changes, models), runActors(campaign, models)])
   }
 }

@@ -17,28 +17,34 @@ export interface Models {
 }
 
 /** Never echo request headers, private prompts or provider error bodies. */
-async function post(url: string, key: string, body: unknown) {
-  const response = await fetch(url, {
-    method: 'POST',
-    redirect: 'error',
-    signal: AbortSignal.timeout(120_000),
-    headers: {
-      'Content-Type': 'application/json',
-      Authorization: 'Bearer ' + key,
-    },
-    body: JSON.stringify(body),
-  })
-  if (!response.ok) throw new Error(new URL(url).hostname + ' returned HTTP ' + response.status + '. Check your keys, access and quota.')
-  return response.json()
+async function post(signal: AbortSignal, url: string, key: string, body: { model: string, [field: string]: unknown }) {
+  const start = performance.now()
+  try {
+    const response = await fetch(url, {
+      method: 'POST',
+      redirect: 'error',
+      signal: AbortSignal.any([signal, AbortSignal.timeout(120_000)]),
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: 'Bearer ' + key,
+      },
+      body: JSON.stringify(body),
+    })
+    if (!response.ok) throw new Error(new URL(url).hostname + ' returned HTTP ' + response.status + '. Check your keys, access and quota.')
+    return await response.json()
+  } finally {
+    if (process.env.DR_TIMINGS === '1') console.error(body.model, Math.round(performance.now() - start) + 'ms')
+  }
 }
 
 /** Validate generated structures and every selected option before returning to the game. */
-export function connect(openai: string, jev: string): Models {
+export function connect(openai: string, jev: string, signal = new AbortController().signal): Models {
   return {
     async generate(role, instructions, state, schema) {
       const { $schema, ...shape } = z.toJSONSchema(schema)
-      const result = await post('https://api.openai.com/v1/responses', openai, {
+      const result = await post(signal, 'https://api.openai.com/v1/responses', openai, {
         model: writers[role],
+        reasoning: { effort: role === 'character' ? 'none' : 'low' },
         store: false,
         instructions,
         input: JSON.stringify(state),
@@ -57,7 +63,7 @@ export function connect(openai: string, jev: string): Models {
       return schema.parse(JSON.parse(text))
     },
     async decide(state, questions) {
-      const result = await post('https://api.typesafe.ai/v1/systemone', jev, {
+      const result = await post(signal, 'https://api.typesafe.ai/v1/systemone', jev, {
         model: 'jev-latest',
         state,
         questions,

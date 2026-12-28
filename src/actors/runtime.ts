@@ -33,7 +33,7 @@ export async function openingMail(game: Campaign, models: Models) {
     chief: 'Your first assessment of the choices facing the general.',
   }
   const staff = ['admiral', 'chart', 'chief'] as const
-  general.inbox = await Promise.all(staff.map(async role => {
+  game.incoming = await Promise.all(staff.map(async role => {
     const actor = colleagues(game, general).find(person => person.role === role)!
     const { body } = await models.generate('character', prompt(game.prompts, 'correspondence', role), {
       occasion: occasions[role],
@@ -41,7 +41,7 @@ export async function openingMail(game: Campaign, models: Models) {
       to: game.player,
       dispositions: role === 'admiral' ? undefined : chart,
     }, letterBody)
-    const letter = {
+    return {
       ...(role === 'chart' ? {
         type: 'chart' as const,
         chart,
@@ -52,10 +52,9 @@ export async function openingMail(game: Campaign, models: Models) {
       received: 0,
       body,
     }
-    // Keep a sender's copy separate from annotations the aide may add later.
-    actor.history.push({ ...letter })
-    return letter
   }))
+  // Commit all sender copies together, before the aide adds any private notes.
+  for (const letter of game.incoming) game.actors[letter.from]!.history.push({ ...letter })
   for (const enemy of Object.values(game.actors).filter(actor => actor.role === 'commander')) {
     enemy.history.push({
       type: 'chart',
@@ -72,12 +71,13 @@ export async function openingMail(game: Campaign, models: Models) {
 /** Batch the general's incoming mail and constrain outgoing orders to available couriers. */
 async function command(game: Campaign, actor: Actor, models: Models) {
   const incoming = actor.inbox.slice()
+  const view = perspective(game, actor)
   fileMail(actor)
   const available = colleagues(game, actor).filter(other => other.role === 'officer' &&
     !actor.pending.some(order => order.to === other.person.name)).map(other => other.person.name)
   const orders = prompt(game.prompts, 'correspondence', 'commander', 'escalation')
   const result = await models.generate('character', orders, {
-    ...perspective(game, actor),
+    ...view,
     incoming,
     available,
     pending: actor.pending,
@@ -110,27 +110,28 @@ async function reviewFormation(game: Campaign, officer: Officer, models: Models)
   }
 }
 
-/** Review at intervals before delivery, so a newly arrived letter always waits. */
+/** Each post reviews only the mail it had at the beginning of this watch. */
+async function review(game: Campaign, actor: Actor, models: Models) {
+  if (actor.role === 'officer') return reviewFormation(game, actor, models)
+  if (!actor.inbox.length || actor.role === 'human') return
+  if (actor.role === 'commander') {
+    if (game.world.hour % 4 === 0) await command(game, actor, models)
+    return
+  }
+  const instructions = prompt(game.prompts, 'correspondence', actor.role, 'escalation')
+  const result = await models.generate('character', instructions, {
+    ...perspective(game, actor),
+    incoming: actor.inbox,
+  }, response)
+  actor.memory = result.memory
+  await escalate(game, actor, result.escalation, models)
+  reply(game, actor, result.body)
+}
+
+/** Run independent mailboxes concurrently, then deliver the next batch. */
 export async function runActors(game: Campaign, models: Models) {
   if (game.world.hour % 0.5 === 0) {
-    const actors = Object.values(game.actors)
-    const officers = actors.filter(actor => actor.role === 'officer')
-    await Promise.all(officers.map(officer => reviewFormation(game, officer, models)))
-    for (const actor of actors) {
-      if (!actor.inbox.length || actor.role === 'human' || actor.role === 'officer') continue
-      if (actor.role === 'commander') {
-        if (game.world.hour % 4 === 0) await command(game, actor, models)
-        continue
-      }
-      const instructions = prompt(game.prompts, 'correspondence', actor.role, 'escalation')
-      const result = await models.generate('character', instructions, {
-        ...perspective(game, actor),
-        incoming: actor.inbox,
-      }, response)
-      actor.memory = result.memory
-      await escalate(game, actor, result.escalation, models)
-      reply(game, actor, result.body)
-    }
+    await Promise.all(Object.values(game.actors).map(actor => review(game, actor, models)))
   }
   deliver(game)
 }

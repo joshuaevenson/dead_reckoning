@@ -2,7 +2,6 @@
 import { parse } from 'yaml'
 import { z } from 'zod'
 import { mission, person, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
-import { openingMail } from './actors/runtime.js'
 import { setCourse } from './engine/movement.js'
 import type { Models } from './model.js'
 
@@ -70,6 +69,8 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
       control: {},
     },
     packets: [],
+    openingPending: true,
+    incoming: [],
     sent: [],
     couriers: Math.max(1, Math.min(8, Math.round(setup.couriers))),
     notes: [],
@@ -126,6 +127,5 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
       if (orders.type === 'deploy' && start === orders.destination) game.world.control[start] = fleet.name
     }
   }
-  await openingMail(game, models)
   return game
 }

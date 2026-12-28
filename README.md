@@ -19,14 +19,20 @@ Game content including private briefs, correspondence, observations and notes go
 
 ## A first sitting
 
-1. Press **1** for communications. Read the admiral's orders. **Enter** opens the chart officer's dispatch and then the chief of staff's advice. **P** goes back. Your aide annotates each newly opened letter and keeps notes under the controls.
+1. Press **1** for communications. Read the admiral's orders. **Enter** continues a long letter, then opens the next one. **P** goes to the previous letter. Use **M** on the chart officer's letter for the original chart and troop positions. **M** at Home shows the latest reviewed positions.
 2. Press **W** to choose a recipient. Write a letter, for example “Scout the approaches to Ceres. If the crossing is clear, occupy it. If opposed, fall back to Iris and report.” Press **Enter** to review. Add another line with **2** or sign with **1**. Your courier carries the original words. The officer interprets them locally.
 3. Press **H** for Home and **3** to consult your aide. Try “Which enemy sightings are confirmed?” or “Have the papers praise their least capable commander. Make it sound sincere.” A request can fail, and you may never learn its effect. From a letter use **A** to ask about the open page. **S** pins the answer.
 4. Choose **4** to advance four hours or **0** to quit. Time continues between visits unless you choose **5** to pause. Check communications for replies. Opening an acknowledgement releases the courier.
 
+Your aide keeps a decision brief below the controls. It brings together the situation, outstanding decisions, a diagram of reported positions, advice by officer and orders awaiting replies. **N** opens the full notebook, including your questions and the aide’s answers, newest first. Use **<** and **>** to turn pages. The full notebook stays below the controls from recipient selection through signing. While typing a letter, use `/prev` and `/more` to turn notebook pages, or `/notes` to expand the notebook and **B** to return. For long letters or recipient lists, `/up` and `/down` page the upper section independently.
+
+On an older version 5 save, the aide consolidates existing notes into a brief once in the background. This uses Luna. Type `old notes` to consult the original entries. Existing questions and answers are recovered from the conversation still in the save.
+
 Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `log`, `map`, `route Moreau Ceres`, `remember Check the reserve`, `forget 1`, `unpin`, or `wait 4`. Use the surname on your chart. At Home, `new campaign` replaces the current save after a successful opening.
 
 ## What happens between visits
+
+The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing and asking the aide wait for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch and the updated assessment in the background before it counts as unread. Opening it reveals both together and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
 
 The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review. Opening an old chart always shows its original information.
 
@@ -35,7 +41,9 @@ Scouts see farther and avoid battle. Deployed formations fight on contact, lose 
 ## Where the decisions live
 
 - The **referee** uses Terra. It reads a prose scenario in `data/scenarios/` and the chart in `data/universe.yaml` to create the opening and private briefs. When a character escalates a novel request, the referee can add a reusable rule with a target, delay and possible outcomes. The interpreter supports private news, lasting circumstances and bounded supply or cohesion changes. It cannot execute generated code.
-- **Correspondents** use Luna. The prompts in `data/actors.yaml` combine shared background and examples with each person's responsibilities. The occasion, private knowledge and current mail come separately. The first reading of a letter caches the aide's annotation.
+- **Correspondents** use Luna. The prompts in `data/actors.yaml` combine shared background and examples with each person's responsibilities. The occasion, private knowledge and current mail come separately. The aide prepares annotations and notebook entries at delivery.
 - **Field officers** are the leaf actors in `src/actors/leaf.ts`. They translate correspondence into conditional missions for their own formation. Jev selects local actions, flags developments for reporting and adjudicates attempts under existing rules. The runtime applies a selected course and routes reports by courier to the officer's own headquarters.
 
 `src/model.ts` contains the two provider clients. `src/actors/` owns decisions, private mail and the player briefing. `src/engine/` owns physical effects. `src/terminal/` renders the desk. Run `npm run check` to type-check and `npm run build` to compile.
+
+Set `DR_TIMINGS=1` to print each model name and its elapsed request time to standard error. This adds no calls and logs no keys or correspondence.
