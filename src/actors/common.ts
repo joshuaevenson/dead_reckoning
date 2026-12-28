@@ -116,7 +116,7 @@ export interface Officer extends Post {
     location: string | null
     action: string
     course: Command
-    strength: number
+    enemyFormations: number
     engaged: boolean
   }[]
   lastSignal?: string
@@ -134,6 +134,7 @@ export interface Campaign {
   packets: Packet<Letter & { effect?: Rule['outcomes'][number] }>[]
   openingPending: boolean
   openingChart: Record<string, Fix>
+  standardComplements?: boolean
   incoming: Letter[]
   sent: Dispatch[]
   couriers: number

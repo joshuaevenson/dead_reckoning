@@ -1,4 +1,5 @@
 /** Draw the fixed chart with friendly labels from the latest reviewed fixes only. */
+import type { Fix } from '../actors/common.js'
 import type { Briefing } from '../actors/human.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import { locationAt, nearestSector, type Point, type Universe } from '../engine/world.js'
@@ -16,21 +17,71 @@ export function describePosition(universe: Universe, position: Point) {
   return `near ${nearestSector(universe, position)} (${position.x.toFixed(1)}, ${position.y.toFixed(1)})`
 }
 
-/** Put reported positions and estimated arrivals beside the chart they belong to. */
-export function renderPositions(universe: Universe, fixes: Briefing['latest']) {
-  return Object.entries(fixes).map(([name, fix]) => {
-    const { destination, direct, forced, type } = fix.course
+/** Describe the observed course and estimate travel only when movement is possible. */
+function disposition(universe: Universe, fix: Fix, detailed = false) {
+  const { destination, direct, forced, type } = fix.course
+  const position = detailed ? describePosition(universe, fix.position)
+    : fix.location ?? 'near ' + nearestSector(universe, fix.position)
+  const duty = fix.engaged ? 'Fighting' : type === 'reconnoiter' ? 'Scouting'
+    : type === 'withdraw' ? 'Withdrawing' : fix.moving ? 'Advancing' : 'Deployed'
+  let result = duty + (fix.location ? ' at ' : ' ') + position
+  if (fix.moving && !fix.engaged) result += ' → ' + destination
+  if (detailed && fix.moving && !fix.engaged) {
     const legs = planRoute(universe, fix.position, destination, direct)
-    const eta = fix.observed + estimateHours(universe, fix.position, legs, forced)
-    const position = describePosition(universe, fix.position)
-    const course = fix.moving ? ' → ' + destination + (fix.engaged ? '' : ' est. H+' + eta) : ''
-    const duty = type === 'reconnoiter' ? 'Scout' : type === 'withdraw' ? 'Returning' : 'Line'
-    const enemy = fix.strength === 0 ? '' : ' · Enemy ' + fix.strength + (!fix.precise && fix.strength === 2 ? '+' : '') +
-      ' near ' + fix.sectors.join(', ') + (fix.factions.length ? ' (' + fix.factions.join(', ') + ')' : '')
-    return 'H+' + fix.observed + '  ' + duty + ' ' + name + ' · ' + position + course +
-      ' · cohesion ' + Math.round(fix.cohesion) + '% · supply ' + fix.supply + '/48' +
-      (fix.engaged ? ' · fighting' : '') + enemy
-  }).join('\n')
+    result += ' · est. H+' + (fix.observed + estimateHours(universe, fix.position, legs, forced))
+  }
+  return result
+}
+
+/** A sighting describes one observer's sensor range, never an enemy fleet total. */
+function sighting(fix: Fix) {
+  const count = fix.enemyFormations
+  if (!count) return 'No contacts detected'
+  const number = !fix.precise && count === 2 ? '2+' : String(count)
+  const contacts = number + (count === 1 ? ' formation' : ' formations')
+  const ships = fix.estimatedEnemyShips ? ' (~' + fix.estimatedEnemyShips + ' ships)' : ''
+  const fleet = fix.factions.join(', ') || 'Unidentified'
+  return fleet + ' · ' + contacts + ships + ' near ' + fix.sectors.join(', ')
+}
+
+/** Keep the signed report and its dated return together, even after a newer fix arrives. */
+export function fieldReport(universe: Universe, name: string, fix: Fix) {
+  const lines = [
+    name + ' · H+' + fix.observed + ' · ' + disposition(universe, fix, true),
+    fix.ships + ' ships · cohesion ' + Math.round(fix.cohesion) + '% · supply ' + fix.supply + '/48',
+    name + (fix.engaged ? ' engaged' : ' not engaged') + ' · ' + sighting(fix),
+  ]
+  if (fix.fightingNearby.length) lines.push('Friendly forces seen fighting · ' + fix.fightingNearby.join(', '))
+  return lines.join('\n')
+}
+
+/** Compare each friendly command from the latest opened reports, keeping dates visible. */
+export function strengthTable(view: Briefing, width: number) {
+  const entries = Object.entries(view.latest)
+  const total = entries.reduce((sum, [, fix]) => sum + fix.ships, 0)
+  const standard = view.standardComplements ? ' · standard sizes' : ''
+  const rows = [view.fleet + ' · ' + total + ' ships' + standard]
+  const column = Math.max(8, ...Object.keys(view.latest).map(name => name.length))
+  const wide = width >= column + 57
+  if (wide) rows.push('Officer'.padEnd(column) + '  Ships  Cohesion  Supply  Report   Position')
+  for (const [name, fix] of entries) {
+    const cohesion = Math.round(fix.cohesion) + '%'
+    const date = 'H+' + fix.observed
+    if (wide) {
+      rows.push(name.padEnd(column) + String(fix.ships).padStart(7) + cohesion.padStart(10) +
+        String(fix.supply).padStart(8) + '  ' + date.padEnd(9) + disposition(view.universe, fix))
+    } else {
+      rows.push(name + ' · ' + fix.ships + ' ships · cohesion ' + cohesion + ' · supply ' + fix.supply + ' · ' + date)
+    }
+  }
+  return rows.join('\n')
+}
+
+/** Keep overlapping estimates separate and attribute each sighting to its observer. */
+export function sightings(view: Briefing, scoutsOnly = false) {
+  return Object.entries(view.latest).filter(([, fix]) => fix.enemyFormations && (!scoutsOnly || fix.precise))
+    .sort(([, a], [, b]) => b.observed - a.observed)
+    .map(([name, fix]) => name + ' H+' + fix.observed + ' · ' + sighting(fix))
 }
 
 /** Center a port along a continuous stretch of corridor. */
@@ -102,7 +153,7 @@ export function renderDiagram(view: Briefing, width: number) {
 /** Combine the diagram with the fixes known at the time of this chart. */
 export function renderMap(view: Briefing, width: number) {
   const positions = Object.keys(view.latest).length
-    ? 'Field officers · Reported positions\n\n' + renderPositions(view.universe, view.latest)
+    ? Object.entries(view.latest).map(([name, fix]) => fieldReport(view.universe, name, fix)).join('\n\n')
     : 'No positions reported yet.'
   return renderDiagram(view, width) + '\n\n' + positions
 }

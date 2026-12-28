@@ -1,6 +1,6 @@
 /** Assemble the general's decision brief from opened reports, consultations and local records. */
 import type { Briefing } from '../actors/human.js'
-import { renderDiagram, renderPositions } from './map.js'
+import { renderDiagram, sightings, strengthTable } from './map.js'
 
 export const titles = {
   admiral: 'Fleet admiral',
@@ -46,9 +46,6 @@ export function notebookChanges(before: Briefing, after: Briefing) {
     const names = Object.keys(letter.chart).filter(name => before.latest[name] !== after.latest[name])
     if (names.length) lines.push('Chart updated · Field officers ' + names.join(', '))
   }
-  if (letter.type === 'report' && before.latest[letter.from] !== after.latest[letter.from]) {
-    lines.push(renderPositions(after.universe, { [letter.from]: letter.fix }))
-  }
   if (letter.type === 'port' && before.ports[letter.port]?.written !== after.ports[letter.port]?.written) {
     lines.push('Chart · ' + letter.port + ' held by ' + letter.owner + ' at H+' + letter.written)
   }
@@ -58,6 +55,9 @@ export function notebookChanges(before: Briefing, after: Briefing) {
 /** Keep the current state here and leave transcripts and order text in the desk records. */
 export function notebook(view: Briefing, width: number) {
   const sections = [renderDiagram(view, width)]
+  if (Object.keys(view.latest).length) sections.push(strengthTable(view, width))
+  const contacts = sightings(view)
+  if (contacts.length) sections.push('Enemy sightings · May overlap\n' + contacts.join('\n'))
   if (view.pinned) sections.push(identify(view, '★ ' + view.pinned))
   for (const line of brief(view.assessment)) sections.push(identify(view, line))
   if (view.pending.length) {
@@ -66,11 +66,6 @@ export function notebook(view: Briefing, width: number) {
   }
   if (view.reminders.length) {
     sections.push(identify(view, 'Reminders\n' + view.reminders.map((note, i) => (i + 1) + '. ' + note).join('\n')))
-  }
-  const strength = Object.keys(view.latest).length
-  if (strength) {
-    const fleet = 'Fleet strength · ' + strength + (strength === 1 ? ' formation' : ' formations') + ' reported'
-    sections.push(fleet + '\n' + renderPositions(view.universe, view.latest))
   }
   return sections
 }

@@ -33,8 +33,8 @@ function courseFor(officer: Officer, action: string): Command | undefined {
 
 /** Standing orders require contact changes and a four-hour return from scouts and engaged units. */
 function reportDue(observation: Fix, last?: Fix) {
-  const contact = observation.strength > 0
-  if (contact !== ((last?.strength ?? 0) > 0) || observation.engaged !== (last?.engaged ?? false)) return true
+  const contact = observation.enemyFormations > 0
+  if (contact !== ((last?.enemyFormations ?? 0) > 0) || observation.engaged !== (last?.engaged ?? false)) return true
   const onWatch = observation.course.type === 'reconnoiter' || observation.engaged
   return onWatch && observation.observed - (last?.observed ?? 0) >= 4
 }
@@ -47,8 +47,8 @@ export async function leafActor(
   prompts: Campaign['prompts'],
   models: Models,
 ): Promise<LeafAction[]> {
-  const { engaged, location, strength, sectors, supply, closeContact, factions } = observation
-  const signal = JSON.stringify([location, engaged, strength, sectors, factions, closeContact, Math.ceil(supply / 12)])
+  const { engaged, location, enemyFormations, sectors, supply, closeContact, factions, fightingNearby } = observation
+  const signal = JSON.stringify([location, engaged, enemyFormations, sectors, factions, fightingNearby, closeContact, Math.ceil(supply / 12)])
   const mail = officer.inbox.length > 0
   const due = reportDue(observation, officer.lastReport)
   // A quiet formation already executing its starting course has no correspondence to reconsider.
@@ -115,7 +115,7 @@ export async function leafActor(
     location,
     action,
     course: command ?? observation.course,
-    strength,
+    enemyFormations,
     engaged,
   }]
   if (!mail && (due || Number(choice.report) >= 0.7)) {
@@ -124,6 +124,7 @@ export async function leafActor(
       occasion: due ? 'Standing report to headquarters. Emphasize what has changed or remains uncertain.'
         : 'Field report to headquarters',
       observation,
+      executingCourse: command ?? observation.course,
       lastReport: officer.lastReport,
       recentActions: officer.log,
     }, letterBody)

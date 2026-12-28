@@ -2,6 +2,7 @@
 import { z } from 'zod'
 import { deliveryHour } from '../engine/communication.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
+import { nearestSector } from '../engine/world.js'
 import type { Models } from '../model.js'
 import { assessment, colleagues, escalation, perspective, player, prompt, type Campaign, type Letter } from './common.js'
 import { artifacts, dispositions, fileMail, send } from './mail.js'
@@ -50,6 +51,8 @@ export function playerBriefing(game: Campaign) {
   return {
     name: game.name,
     general: game.player,
+    fleet: general.fleet,
+    standardComplements: game.standardComplements,
     hour: game.world.hour,
     depot: general.home,
     universe: game.world.universe,
@@ -77,6 +80,17 @@ export function playerBriefing(game: Campaign) {
 }
 
 export type Briefing = ReturnType<typeof playerBriefing>
+
+/** Compare a quiet local report only with earlier reports already filed for the same sector. */
+export function earlierFighting(view: Briefing, index: number) {
+  const letter = view.history[index]
+  if (letter?.type !== 'report' || letter.fix.engaged) return []
+  const sector = nearestSector(view.universe, letter.fix.position)
+  const { latest } = artifacts(view.history.slice(0, index), view.fleet)
+  return Object.entries(latest).filter(([name, fix]) =>
+    name !== letter.from && fix.engaged && fix.observed <= letter.fix.observed &&
+    !letter.fix.fightingNearby.includes(name) && nearestSector(view.universe, fix.position) === sector)
+}
 
 /** Estimate reinforcement times using only a reported fix and the public routes. */
 export function estimateOrder(view: Briefing, name: string, target: string, direct = false, forced = false) {

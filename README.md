@@ -26,7 +26,11 @@ Game content including private briefs, correspondence, observations and notes go
 
 Opening a letter shows only new or changed notebook entries below the controls. Your aide keeps one sentence on the situation, one urgent decision if needed and up to two recommendations. Orders awaiting replies appear by recipient and time. Type `sent` for full orders, `log` for opened letters or `consultations` for past questions and answers. When you ask a question, the aide can consult all three records.
 
-Field reports, charts and port notices carry **artifacts** that update the notebook automatically when opened. Each formation's latest observation supplies its position, course, cohesion, supply and enemy sightings. Fleet strength counts reported friendly formations. The chart officer receives your reviewed fixes when you write. A late chart cannot replace a more recent fix.
+Field reports, charts and port notices carry **artifacts** that update the notebook automatically when opened. Each field letter keeps its original position, course, ship count, cohesion, supply and sightings directly below the text. A late chart cannot replace a more recent observation.
+
+Home shows ship counts by commander. On smaller terminals, use **N** for the full table or **M** for detailed reports. Compare the report times before committing reinforcements. A scout can see nearby friendly forces fighting while remaining out of combat. Enemy counts are formations in sensor range. Scouts also estimate ships to the nearest five. Reports may overlap, so adding sightings can count the same ships twice.
+
+Each formation keeps its starting ships when its mission changes. Combat uses the ratio of deployed ships to determine cohesion loss. The simulation does not yet track individual ship losses. Version 5 saves created before ship counts used equally weighted formations. They now use standard sizes of 24 ships per line formation and six per scouting detachment, based on their opening assignments.
 
 **N** opens the full notebook. Use **<** and **>** to turn pages. The notebook stays below the controls from recipient selection through signing. While typing a letter, use `/prev` and `/more` to turn notebook pages, or `/notes` to expand the notebook and **B** to return. For long letters or recipient lists, `/up` and `/down` page the upper section independently.
 

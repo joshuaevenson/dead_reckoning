@@ -1,5 +1,5 @@
 /** Maintain the wall clock separately from the simulated campaign and its decisions. */
-import { player, type Campaign } from './actors/common.js'
+import { player, type Campaign, type Fix } from './actors/common.js'
 import { restoreMail } from './actors/human.js'
 import type { Models } from './model.js'
 import { advanceSimulation } from './simulation.js'
@@ -60,6 +60,50 @@ export async function catchUp(session: Session, now: number, models: Models) {
   if (session.clock === start) session.clock += hours * 3_600_000
 }
 
+/** Older version 5 campaigns counted enemy contacts but assigned no ship complements. */
+function restoreComplements(game: Campaign) {
+  const formations = game.world.formations
+  if (Object.values(formations).every(formation => formation.ships)) return
+  game.standardComplements = true
+  const actors = Object.values(game.actors)
+  const letters = [...actors.flatMap(actor => [...actor.history, ...actor.inbox]), ...game.incoming,
+    ...game.packets.map(packet => packet.payload)]
+  const opening = { ...game.openingChart }
+  for (const letter of letters) {
+    if (letter.type === 'chart' && letter.written === 0) Object.assign(opening, letter.chart)
+  }
+  for (const [name, formation] of Object.entries(formations)) {
+    const role = opening[name]?.course.type ?? formation.course.type
+    formation.ships ??= role === 'reconnoiter' ? 6 : 24
+  }
+
+  /** Preserve the original sighting without inferring any past enemies or battles from today's world. */
+  function restoreFix(name: string, fix: Fix & { strength?: number }) {
+    fix.ships ??= formations[name]!.ships
+    fix.enemyFormations ??= fix.strength ?? 0
+    fix.estimatedEnemyShips ??= null
+    fix.fightingNearby ??= []
+    delete fix.strength
+  }
+  for (const [name, fix] of Object.entries(game.openingChart)) restoreFix(name, fix)
+  for (const letter of letters) {
+    if (letter.type === 'report') restoreFix(letter.from, letter.fix)
+    if (letter.type === 'chart') {
+      for (const [name, fix] of Object.entries(letter.chart)) restoreFix(name, fix)
+    }
+  }
+  for (const actor of actors) {
+    if (actor.role !== 'officer') continue
+    if (actor.lastReport) restoreFix(actor.person.name, actor.lastReport)
+    for (const entry of actor.log) {
+      if ('strength' in entry && typeof entry.strength === 'number') {
+        entry.enemyFormations = entry.strength
+        delete entry.strength
+      }
+    }
+  }
+}
+
 /** Accept only the current campaign save format. */
 export function decode(json: string): Session {
   const session = JSON.parse(json)
@@ -72,5 +116,6 @@ export function decode(json: string): Session {
     throw new Error('Unrecognized campaign save.')
   }
   restoreMail(session.campaign)
+  restoreComplements(session.campaign)
   return session
 }

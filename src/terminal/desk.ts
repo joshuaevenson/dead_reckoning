@@ -1,19 +1,22 @@
 /** Navigate correspondence without interpreting the player's prose or seeing hidden positions. */
-import { askAide, playerBriefing, readLetter, sign, type Briefing } from '../actors/human.js'
+import { askAide, earlierFighting, playerBriefing, readLetter, sign, type Briefing } from '../actors/human.js'
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
-import { renderMap, renderPositions, renderRoute } from './map.js'
+import { fieldReport, renderMap, renderRoute, sightings } from './map.js'
 import { identify, notebookChanges, titles } from './notebook.js'
 import { layout } from './paper.js'
 
 /** Keep the original field artifact accessible even when a later fix has superseded it. */
-function renderLetter(view: Briefing, index: number, changes: string) {
+function renderLetter(view: Briefing, index: number) {
   const letter = view.history[index]!
   const lines = []
   if (letter.written !== view.hour) lines.push('Written H+' + letter.written + '   ·   Received H+' + letter.received, '')
   lines.push(letter.body)
-  if (letter.type === 'report' && !(changes && view.latest[letter.from] === letter.fix)) {
-    lines.push('', renderPositions(view.universe, { [letter.from]: letter.fix }))
+  if (letter.type === 'report') {
+    lines.push('', fieldReport(view.universe, letter.from, letter.fix))
+    for (const [name, fix] of earlierFighting(view, index)) {
+      lines.push(name + ' reported fighting in this sector at H+' + fix.observed + '.')
+    }
   }
   return lines.join('\n')
 }
@@ -53,14 +56,18 @@ export class Desk {
     const letter = view.history[this.index]
     const composing = this.page === 'write' || this.page === 'ask'
     let title = 'Your desk · General ' + view.general + ' · ' + view.name
-    let content = (view.unread ? view.unread + ' unread' : this.preparing ? 'Preparing dispatches…' : 'All letters read') +
-      '    ·    ' + view.couriers + ' couriers available'
+    const mail = view.unread ? view.unread + ' unread' : this.preparing ? 'Preparing dispatches…' : 'All letters read'
+    let content = mail + '    ·    ' + view.couriers + ' couriers available'
     let keys = '[1] Communications    [2] Write a letter    [3] Ask your aide\n[M] Map    [4] Advance 4h    [5] ' +
       (session.paused ? 'Resume' : 'Pause') + '    [0] Save & quit    [help] More'
     if (width < 55) {
+      title = 'Your desk · General ' + view.general
+      content = mail + ' · ' + view.couriers + ' couriers'
       keys = '[1] Mail    [2] Write    [3] Ask aide\n[M] Map    [4] +4h    [5] ' +
         (session.paused ? 'Resume' : 'Pause') + '    [0] Quit    [help] More'
     }
+    const scout = sightings(view, true)[0]
+    if (scout && scout.length <= width && rows >= 22) content += '\n' + scout
     if (this.overlay === 'notes') {
       title = 'Notebook'
       content = ''
@@ -74,7 +81,7 @@ export class Desk {
       const total = view.history.length + view.unread
       title = 'Letter ' + (this.index + 1) + '/' + total + '  ·  ' +
         (contact ? titles[contact.role] + ' ' : '') + letter.from + ' → General ' + view.general + ' (you)'
-      content = renderLetter(view, this.index, this.changes)
+      content = renderLetter(view, this.index)
       keys = (this.index + 1 === total ? '[Enter] Home' : '[Enter] Next') +
         '    [P] Prev    [M] Map    [W] Write    [A] Ask aide    [H] Home'
     } else if (this.page === 'choose') {
@@ -100,6 +107,7 @@ export class Desk {
     const status = this.advancing ? 'Updating campaign…' : session.paused ? 'Paused' : ''
     const page = layout(view, {
       header: title + '    ·    H+' + view.hour + (status ? '    ·    ' + status : ''),
+      home: !this.overlay && this.page === 'home',
       content,
       notice: this.notice,
       keys,

@@ -10,10 +10,14 @@ export function resolveCombat(formations: Formation[]) {
     formation.engaged = false
     if (formation.course.type !== 'deploy') continue
     const nearby = deployed.filter(other => distance(other.position, formation.position) <= engagementRadius)
-    const hostileCount = nearby.filter(other => other.faction !== formation.faction).length
-    if (!hostileCount) continue
-    const friendlyCount = nearby.length - hostileCount
+    let friendlyShips = 0
+    let hostileShips = 0
+    for (const other of nearby) {
+      if (other.faction === formation.faction) friendlyShips += other.ships
+      else hostileShips += other.ships
+    }
+    if (!hostileShips) continue
     formation.engaged = true
-    formation.cohesion = Math.max(0, formation.cohesion - stepHours * 5 * hostileCount / friendlyCount)
+    formation.cohesion = Math.max(0, formation.cohesion - stepHours * 5 * hostileShips / friendlyShips)
   }
 }

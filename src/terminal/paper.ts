@@ -22,8 +22,8 @@ export function divider(width: number, label = '') {
   return (label ? '── ' + label + ' ' : '').padEnd(width, '─')
 }
 
-/** Keep a shortcut and its description on the same line where space permits. */
-function shortcuts(keys: string, width: number) {
+/** Keep each shortcut or roster entry on the same line where space permits. */
+function groupedLines(keys: string, width: number) {
   const lines: string[] = []
   for (const row of keys.split('\n')) {
     let line = ''
@@ -41,6 +41,7 @@ function shortcuts(keys: string, width: number) {
 
 interface Paper {
   header: string
+  home: boolean
   content: string
   notice: string
   keys: string
@@ -106,7 +107,7 @@ function letterPage(document: string[], room: number, requested: number) {
 export function layout(view: Briefing, paper: Paper, width: number, rows: number) {
   const title = [...wrap(paper.header, width), divider(width)]
   if (rows >= 20 && (!paper.spacious || rows > 24)) title.push('')
-  const keys = shortcuts(paper.keys, width)
+  const keys = groupedLines(paper.keys, width)
   const document = wrap([paper.notice, paper.content].filter(Boolean).join('\n\n'), width)
   const space = Math.max(1, rows - title.length - keys.length - 4)
   const entries = notebook(view, width).map(entry => wrap(entry, width))
@@ -115,7 +116,16 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const letter = paper.writing ? letterPage(document, room, paper.letterSheet) : undefined
   const content = letter?.lines ?? document
   const available = Math.max(1, room - (letter?.height ?? content.length))
-  const desk = paper.writing || (paper.spacious && available >= 5)
+  const desk = paper.writing || paper.home || (paper.spacious && available >= 5)
+  // Fit ship counts alongside the map on short desks. The full table remains under N.
+  if (paper.home && Object.keys(view.latest).length && entries[0]!.length + entries[1]!.length + 1 > available) {
+    const sizes = Object.entries(view.latest).map(([name, fix]) => name + ' ' + fix.ships)
+    const heading = view.standardComplements ? 'Ships (standard)' : 'Ships'
+    const summary = groupedLines([heading, ...sizes].join('   '), width)
+    const diagram = entries[0]!
+    const fits = diagram.length + summary.length + 1 <= available
+    entries.splice(0, 2, ...(fits ? [diagram, summary] : [summary, diagram]))
+  }
   const shortcut = paper.composing ? '/notes' : '[N]'
   const preview = paper.notesOpen ? [] : [...gap, divider(width, shortcut + ' Notebook')]
   if (paper.reading && paper.changes) {

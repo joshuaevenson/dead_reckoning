@@ -27,6 +27,7 @@ export type Command =
 
 export interface Formation {
   faction: string
+  ships: number
   depot: string
   position: Point
   course: Command
