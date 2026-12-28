@@ -47,6 +47,9 @@ interface Paper {
   composing: boolean
   notesOpen: boolean
   spacious: boolean
+  writing: boolean
+  letterSheet: number
+  noteLine: number | undefined
   reading: boolean
   sheet: number
 }
@@ -79,7 +82,26 @@ function notePages(entries: string[][], room: number) {
   return pages
 }
 
-/** Page the notes below the controls on the desk and in short drafts. Other documents page separately. */
+/** Keep the recipient list or draft above the controls, leaving room to consult the notebook. */
+function letterPage(document: string[], room: number, requested: number) {
+  const limit = Math.max(1, Math.ceil(room / 2))
+  const pages = paginate(document, limit)
+  const sheet = Math.max(0, Math.min(requested, pages.length - 1))
+  let label = ''
+  if (pages.length > 1) {
+    label = (sheet + 1) + '/' + pages.length
+    if (sheet > 0) label += '  /up'
+    if (sheet + 1 < pages.length) label += '  /down'
+  }
+  return {
+    lines: pages[sheet]!,
+    height: Math.min(limit, document.length),
+    sheet,
+    label,
+  }
+}
+
+/** Page the entire notebook independently during correspondence, even for multi-page drafts. */
 export function layout(view: Briefing, paper: Paper, width: number, rows: number) {
   const title = [...wrap(paper.header, width), divider(width)]
   if (rows >= 20 && (!paper.spacious || rows > 24)) title.push('')
@@ -88,8 +110,11 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const space = Math.max(1, rows - title.length - keys.length - 4)
   const entries = notebook(view, width).map(entry => wrap(entry, width))
   const gap = rows >= 20 ? [''] : []
-  const available = space - document.length - gap.length - 1
-  const desk = paper.spacious && available >= 5
+  const room = space - gap.length - 1
+  const letter = paper.writing ? letterPage(document, room, paper.letterSheet) : undefined
+  const content = letter?.lines ?? document
+  const available = Math.max(1, room - (letter?.height ?? content.length))
+  const desk = paper.writing || (paper.spacious && available >= 5)
   const shortcut = paper.composing ? '/notes' : '[N]'
   const preview = paper.notesOpen ? [] : [...gap, divider(width, shortcut + ' Notebook')]
   if (!desk && !paper.notesOpen) {
@@ -100,7 +125,21 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const pages = paper.notesOpen ? notePages(entries, space)
     : desk ? notePages(entries, available)
     : paginate(document, Math.max(1, space - preview.length))
-  const sheet = Math.min(pages.length - 1, Math.max(0, paper.sheet))
+  let sheet = Math.min(pages.length - 1, Math.max(0, paper.sheet))
+  // Track a line of text, since selecting an address or adding a paragraph changes page sizes.
+  let noteLine = paper.noteLine
+  if (paper.writing) {
+    let start = 0
+    for (const [index, lines] of pages.entries()) {
+      const end = start + lines.filter(Boolean).length
+      if (noteLine === undefined ? index === sheet : end > noteLine) {
+        sheet = index
+        noteLine ??= start
+        break
+      }
+      start = end
+    }
+  }
   const more = sheet + 1 < pages.length
   let label = ''
   if (pages.length > 1) {
@@ -112,11 +151,14 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const page = pages[sheet]!
   const heading = width < 46 && label ? shortcut + ' ' + label.replace(/  /g, ' ') : (shortcut + ' Notebook   ' + label).trim()
   const notes = desk ? [...gap, divider(width, heading), ...page] : preview
-  const lines = [...title, ...(desk ? document : page), '', divider(width, desk ? '' : label), ...keys, ...notes, '']
+  const separator = divider(width, desk ? letter?.label : label)
+  const lines = [...title, ...(desk ? content : page), '', separator, ...keys, ...notes, '']
   const text = lines.map(line => line ? '  ' + line : '').join('\n')
   return {
     text,
     sheet,
+    letterSheet: letter?.sheet ?? paper.letterSheet,
+    noteLine,
     more,
   }
 }

@@ -35,9 +35,16 @@ export class Desk {
   advancing: Promise<void> | undefined
   preparing = false
   sheet = 0
+  letterSheet = 0
+  private noteLine: number | undefined
   more = false
   returnSheet = 0
   overlay: 'notes' | 'chart' | undefined
+
+  /** The whole letter workflow shares a notebook, including address selection and signing. */
+  private get writing() {
+    return !this.overlay && (this.page === 'choose' || this.page === 'write' || this.page === 'sign')
+  }
 
   /** Keep controls and the notebook on every page, including the signing page. */
   render(session: Session, columns = 80, rows = 30) {
@@ -80,8 +87,8 @@ export class Desk {
         '[' + (i + 1) + '] ' + contact.name.padEnd(15) + titles[contact.role] + (contact.waiting ? ' · awaiting reply' : '')).join('\n')
       keys = 'Choose a number    [H] Home'
     } else if (this.page === 'write' || this.page === 'sign') {
-      title = this.page === 'write' ? 'Draft' : 'Review letter'
-      content = ('To ' + this.recipient + '\n\n' + this.body).trimEnd()
+      title = (this.page === 'write' ? 'Draft' : 'Review letter') + ' to ' + this.recipient
+      content = this.body
       keys = this.page === 'write' ? 'Write freely. Press Enter to review.    /cancel to discard'
         : '[1] Sign & send    [2] Add a line    [3] Rewrite    [H] Discard'
     } else if (this.page === 'ask' || this.page === 'answer') {
@@ -102,10 +109,15 @@ export class Desk {
       keys,
       composing: composing && !this.overlay,
       notesOpen: this.overlay === 'notes',
-      spacious: !this.overlay && (this.page === 'home' || composing),
+      spacious: !this.overlay && (this.page === 'home' || this.writing || composing),
+      writing: this.writing,
+      letterSheet: this.letterSheet,
+      noteLine: this.noteLine,
       reading: !this.overlay && this.page === 'mail',
       sheet: this.sheet,
     }, width, rows)
+    this.noteLine = page.noteLine
+    this.letterSheet = page.letterSheet
     this.sheet = page.sheet
     this.more = page.more
     return page.text
@@ -117,11 +129,17 @@ export class Desk {
     const view = playerBriefing(game)
     const key = text.trim().toLowerCase()
     const composing = !this.overlay && (this.page === 'write' || this.page === 'ask')
+    if (this.writing && (key === '/up' || key === '/down')) {
+      this.letterSheet += key === '/up' ? -1 : 1
+      return
+    }
     if (key === (composing ? '/more' : '>') || (!key && !composing && this.more)) {
+      if (this.writing) this.noteLine = undefined
       this.sheet++
       return
     }
     if (key === (composing ? '/prev' : '<')) {
+      if (this.writing) this.noteLine = undefined
       this.sheet--
       return
     }
@@ -141,18 +159,18 @@ export class Desk {
       this.overlay = undefined
       this.page = 'home'
     }
-    this.returnSheet = this.sheet
-    this.sheet = 0
-    if (composing ? key === '/notes' : key === 'n' || key === 'notes') {
-      this.overlay = 'notes'
+    const notes = composing ? key === '/notes' : key === 'n' || key === 'notes'
+    const chart = !composing && (key === 'm' || key === 'map')
+    if (notes || chart) {
+      this.returnSheet = this.sheet
+      this.sheet = 0
+      this.overlay = notes ? 'notes' : 'chart'
       return
     }
-    if (!composing && (key === 'm' || key === 'map')) {
-      this.overlay = 'chart'
-      return
-    }
+    if (!this.writing) this.sheet = 0
     if (this.page === 'write' || this.page === 'ask') {
       if (key === '/cancel') {
+        this.sheet = 0
         this.page = this.page === 'ask' && this.index >= 0 ? 'mail' : 'home'
       } else if (key && this.page === 'ask') {
         await this.advancing
@@ -165,11 +183,13 @@ export class Desk {
       return
     }
     if (key === 'h' || key === 'home' || key === 'brief') {
+      this.sheet = 0
       this.page = 'home'
       this.index = -1
     } else if (this.page === 'choose') {
       const contact = view.contacts[Number(key) - 1]
       if (!contact || contact.waiting) throw new Error('Choose an available recipient.')
+      this.letterSheet = 0
       this.recipient = contact.name
       this.body = ''
       this.page = 'write'
@@ -178,6 +198,7 @@ export class Desk {
         await this.advancing
         sign(game, this.recipient, this.body)
         this.notice = 'Courier dispatched to ' + this.recipient + '. Type sent to reread your letter.'
+        this.sheet = 0
         this.page = 'home'
         this.index = -1
       } else if (key === '2' || key === '3') {
@@ -193,6 +214,8 @@ export class Desk {
       this.page = this.index < 0 ? 'home' : 'mail'
     } else if (key === 'w' || key === '2') {
       if (!view.couriers) throw new Error('All couriers are away.')
+      this.noteLine = undefined
+      this.letterSheet = 0
       this.page = 'choose'
     } else if (key === '1' || key === 'mail' || this.page === 'mail' && ['', 'next', 'p'].includes(key)) {
       const first = view.unread ? view.history.length : view.history.length - 1
