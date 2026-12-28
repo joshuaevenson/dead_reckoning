@@ -24,13 +24,15 @@ Game content including private briefs, correspondence, observations and notes go
 3. Press **H** for Home and **3** to consult your aide. Try “Which enemy sightings are confirmed?” or “Have the papers praise their least capable commander. Make it sound sincere.” A request can fail, and you may never learn its effect. From a letter use **A** to ask about the open page. **S** pins the answer.
 4. Choose **4** to advance four hours or **0** to quit. Time continues between visits unless you choose **5** to pause. Check communications for replies. Opening an acknowledgement releases the courier.
 
-Your aide keeps a running notebook below the controls. **N** opens all notes. While writing, type `/notes` to consult them and **B** to return to your draft. Use **<** and **>** to turn pages, or `/prev` and `/more` inside a draft. If a version 5 save has an empty notebook, the game rebuilds it from the aide's annotations on letters you already opened.
+Your aide keeps a decision brief below the controls. It brings together the situation, outstanding decisions, a diagram of reported positions, advice by officer and orders awaiting replies. **N** opens the full notebook, including your questions and the aide’s answers, newest first. Use **<** and **>** to turn pages. While drafting, use `/prev`, `/more` or `/notes`, then **B** to return to the draft.
+
+On an older version 5 save, the aide consolidates existing notes into a brief once in the background. This uses Luna. Type `old notes` to consult the original entries. Existing questions and answers are recovered from the conversation still in the save.
 
 Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `log`, `map`, `route Moreau Ceres`, `remember Check the reserve`, `forget 1`, `unpin`, or `wait 4`. Use the surname on your chart. At Home, `new campaign` replaces the current save after a successful opening.
 
 ## What happens between visits
 
-The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing and asking the aide wait for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch in the background before it counts as unread. Opening it reveals the letter and its context together, files its notebook entries and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
+The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing and asking the aide wait for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch and the updated assessment in the background before it counts as unread. Opening it reveals both together and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
 
 The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review. Opening an old chart always shows its original information.
 

@@ -3,24 +3,29 @@ import { z } from 'zod'
 import { deliveryHour } from '../engine/communication.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import type { Models } from '../model.js'
-import { colleagues, escalation, perspective, player, prompt, type Campaign, type Fix, type Letter } from './common.js'
+import { assessment, colleagues, escalation, perspective, player, prompt, type Campaign, type Fix, type Letter } from './common.js'
 import { fileMail, send } from './mail.js'
 import { openingMail } from './runtime.js'
 import { escalate } from './system.js'
 
 const annotation = z.object({
   text: z.string(),
-  notes: z.array(z.string()),
+  assessment,
 })
+
+/** Ready mail carries both its marginal note and the assessment through that letter. */
+function ready(letter: Letter) {
+  return Boolean(letter.context?.trim() && letter.assessment)
+}
 
 /** Recover earlier saves where unopened letters were still awaiting the aide. */
 export function restoreMail(game: Campaign) {
   const general = player(game)
   game.openingPending ??= false
   game.incoming ??= []
-  const firstUnfinished = general.inbox.findIndex(letter => !letter.context?.trim())
+  const firstUnfinished = general.inbox.findIndex(letter => !ready(letter))
   if (firstUnfinished >= 0) game.incoming.unshift(...general.inbox.splice(firstUnfinished))
-  if (!game.notes.some(note => note.trim())) {
+  if (!game.assessment && !game.notes.some(note => note.trim())) {
     game.notes = [...new Set(general.history.flatMap(letterNotes))]
   }
 }
@@ -69,7 +74,14 @@ export function playerBriefing(game: Campaign) {
       role: actor.role,
       waiting: general.pending.some(order => order.to === actor.person.name),
     })),
-    notes: game.notes,
+    assessment: game.assessment,
+    previousNotes: game.notes,
+    conversation: game.conversation,
+    pending: general.pending,
+    people: Object.values(game.actors).filter(actor => actor.fleet === general.fleet).map(actor => ({
+      name: actor.person.name,
+      role: actor.role,
+    })),
     reminders: game.reminders,
     pinned: game.pinned,
   }
@@ -93,17 +105,21 @@ export function estimateOrder(view: Briefing, name: string, target: string, dire
   }
 }
 
-/** Share the opened record and one specific letter, never the rest of the incoming mail. */
-function aideBrief(game: Campaign, letter?: Letter, question?: string) {
+/** Questions see only opened material. A sealed assessment may build on earlier deliveries in order. */
+function aideBrief(game: Campaign, letter?: Letter, question?: string, earlier: Letter[] = []) {
   const aide = colleagues(game, player(game)).find(actor => actor.role === 'aide')!
   const view = playerBriefing(game)
+  const current = earlier[0]?.assessment ?? view.assessment
   const state = {
     ...perspective(game, aide),
     occasion: question ? 'The general is speaking to you.'
-      : 'Prepare a marginal note and notebook entries before delivering this letter to the general.',
+      : letter ? 'Prepare a marginal note and update the assessment through this dispatch.'
+      : 'Consolidate the existing notebook and consultations into a current assessment.',
+    current,
+    earlierDispatches: earlier,
     letter,
     question,
-    notes: view.notes.slice(-8),
+    previousNotes: current ? undefined : view.previousNotes,
     reminders: view.reminders,
     pinned: view.pinned,
     chartFixes: view.latest,
@@ -114,8 +130,9 @@ function aideBrief(game: Campaign, letter?: Letter, question?: string) {
       written: item.written,
       body: item.body,
     })),
+    pending: view.pending,
     sent: view.sent.slice(-4),
-    conversation: game.conversation,
+    conversation: game.conversation.slice(-8),
   }
   return {
     aide,
@@ -124,18 +141,19 @@ function aideBrief(game: Campaign, letter?: Letter, question?: string) {
 }
 
 /** Prepare only the enclosure. No actions or changes to the general's notebook are authorized. */
-async function annotate(game: Campaign, letter: Letter, models: Models) {
-  if (letter.context?.trim()) return
-  const { state } = aideBrief(game, letter)
+async function annotate(game: Campaign, letter: Letter, models: Models, earlier: Letter[]) {
+  if (ready(letter)) return
+  const { state } = aideBrief(game, letter, undefined, earlier)
   const result = await models.generate('character', prompt(game.prompts, 'correspondence', 'aide'), state, annotation)
   if (!result.text.trim()) throw new Error('The aide returned an empty annotation.')
-  letter.context = result.text.trim()
-  letter.notes = result.notes.map(note => note.trim()).filter(Boolean)
+  if (!letter.context?.trim()) letter.context = result.text.trim()
+  letter.assessment = result.assessment
 }
 
 /** Ignore complete saves and finished turns that delivered nothing. */
 export function hasUnfinishedMail(game: Campaign) {
   return game.openingPending || game.incoming.length > 0 ||
+    (!game.assessment && player(game).history.length > 0) ||
     player(game).history.some(letter => !letter.context?.trim())
 }
 
@@ -150,15 +168,24 @@ export async function prepareMail(game: Campaign, models: Models, changed: () =>
   // Earlier versions could save a letter midway through its first reading.
   for (const letter of general.history) {
     if (letter.context?.trim()) continue
-    await annotate(game, letter, models)
-    game.notes = [...new Set([...game.notes, ...letterNotes(letter)])]
+    await annotate(game, letter, models, [])
+    changed()
+  }
+  // Consolidate older notebooks once in the background. Keep the original record on disk.
+  if (general.history.length && !game.assessment) {
+    const { state } = aideBrief(game)
+    const instructions = prompt(game.prompts, 'correspondence', 'aide')
+    const recovered = await models.generate('character', instructions, state, assessment)
+    game.assessment ??= recovered
     changed()
   }
   while (game.incoming.length) {
     const batch = game.incoming.slice(0, 3)
-    const results = await Promise.allSettled(batch.map(async letter => {
-      await annotate(game, letter, models)
-      while (game.incoming[0]?.context?.trim()) general.inbox.push(game.incoming.shift()!)
+    // Mail opens in courier order. Each assessment may see only its predecessors.
+    const previous = general.inbox.slice(-1)
+    const results = await Promise.allSettled(batch.map(async (letter, index) => {
+      await annotate(game, letter, models, [...previous, ...batch.slice(0, index)])
+      while (game.incoming[0] && ready(game.incoming[0])) general.inbox.push(game.incoming.shift()!)
       changed()
     }))
     for (const result of results) {
@@ -171,9 +198,9 @@ export async function prepareMail(game: Campaign, models: Models, changed: () =>
 export function readLetter(game: Campaign, index: number) {
   const general = player(game)
   const letter = general.inbox[0]
-  if (index !== general.history.length || !letter) return
+  if (index !== general.history.length || !letter?.assessment) return
   fileMail(general, 1)
-  game.notes = [...new Set([...game.notes, ...letterNotes(letter)])]
+  game.assessment = letter.assessment
 }
 
 /** Only a direct request from the general can commission new work. */
@@ -186,9 +213,8 @@ export async function askAide(game: Campaign, question: string, index: number, m
   }))
   await escalate(game, aide, result.escalation, models)
   if (result.reminder) game.reminders.push(result.reminder)
-  game.conversation = [...game.conversation.slice(-6), question, result.text]
-  const additions = result.notes.map(note => note.trim()).filter(Boolean)
-  game.notes = [...new Set([...game.notes, ...additions])]
+  game.conversation.push(question, result.text)
+  game.assessment = result.assessment
   return result.text
 }
 

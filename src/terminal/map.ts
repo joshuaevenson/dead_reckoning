@@ -25,12 +25,12 @@ export function renderPositions(universe: Universe, fixes: Briefing['latest']) {
     const position = describePosition(universe, fix.position)
     const course = fix.moving ? ' → ' + destination + (fix.engaged ? ' · fighting' : ' · est. H+' + eta) : ''
     const duty = type === 'reconnoiter' ? 'Scouting' : type === 'withdraw' ? 'Returning' : 'Line'
-    return name.padEnd(11) + ' ' + duty.padEnd(11) + position + course + '  ·  stores ' + fix.supply
+    return name.padEnd(11) + ' ' + duty.padEnd(11) + position + course + '  ·  stores ' + fix.supply + '  ·  fix H+' + fix.observed
   }).join('\n')
 }
 
 /** Scale the chart to the desk. Use a list of corridors on very narrow screens. */
-export function renderMap(view: Briefing, width: number) {
+export function renderDiagram(view: Briefing, width: number) {
   const { locations, corridors } = view.universe
   const grid = Array.from({ length: 10 }, () => Array<string>(width).fill(' '))
   const right = Math.max(...Object.values(locations).map(position => position.x))
@@ -58,21 +58,31 @@ export function renderMap(view: Briefing, width: number) {
     if (name === view.depot) symbol = '◆'
     const notice = view.ports[name]
     const flag = notice ? (notice.ours ? ' +' : ' −') : ''
-    label(position, symbol + ' ' + name + flag)
+    const port = symbol + ' ' + name + flag
     const present = Object.entries(view.latest).filter(([, report]) => locationAt(view.universe, report.position) === name)
-    label(position, present.map(([name]) => name).join(' '), 1)
+    const names = present.map(([name]) => name).join(' ')
+    const combined = port + ' (' + names + ')'
+    if (names && combined.length <= width / 3 - 1) {
+      label(position, combined)
+    } else {
+      label(position, port)
+      if (names) label(position, names.length <= width / 3 - 1 ? names : present.length + ' officers', 1)
+    }
   }
-  const chart = width >= 56 ? [
-    '◆ Home depot     ╱ Fast corridor',
-    '',
+  const chart = width >= 44 ? [
+    '◆ Depot   ╱ Corridor   (Field officers)',
     ...grid.map(row => row.join('').trimEnd()).filter(Boolean),
     ...(Object.keys(view.ports).length ? ['Port dispatches    + Ours    − Enemy    Unmarked ports have no dispatch.'] : []),
   ] : ['Fast corridors', ...corridors.map(pair => pair.join(' ↔ '))]
-  return [
-    ...chart,
-    '',
-    Object.keys(view.latest).length ? 'Reported positions\n\n' + renderPositions(view.universe, view.latest) : 'No positions reported yet.',
-  ].join('\n')
+  return chart.join('\n')
+}
+
+/** Combine the diagram with the fixes known at the time of this chart. */
+export function renderMap(view: Briefing, width: number) {
+  const positions = Object.keys(view.latest).length
+    ? 'Field officers · Reported positions\n\n' + renderPositions(view.universe, view.latest)
+    : 'No positions reported yet.'
+  return renderDiagram(view, width) + '\n\n' + positions
 }
 
 /** Estimate a march using the last reported position available to the player. */

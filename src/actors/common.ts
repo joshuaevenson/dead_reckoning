@@ -64,6 +64,15 @@ export interface Fix extends Observation {
   course: Command
 }
 
+export const assessment = z.object({
+  situation: z.string(),
+  decisions: z.array(z.string()),
+  advice: z.array(z.object({
+    from: z.string(),
+    recommendation: z.string(),
+  })),
+})
+
 export type Letter = {
   from: string
   to: string
@@ -73,6 +82,7 @@ export type Letter = {
   body: string
   context?: string
   notes?: string[]
+  assessment?: z.infer<typeof assessment>
 } & (
   | { type: 'letter' }
   | { type: 'chart', chart: Record<string, Fix> }
@@ -125,6 +135,7 @@ export interface Campaign {
   sent: Dispatch[]
   couriers: number
   rules: (Rule & { fleet: string })[]
+  assessment?: z.infer<typeof assessment>
   notes: string[]
   reminders: string[]
   pinned: string

@@ -3,7 +3,8 @@ import { askAide, playerBriefing, readLetter, sign, type Briefing } from '../act
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
 import { renderMap, renderPositions, renderRoute } from './map.js'
-import { divider, layout, notebook } from './paper.js'
+import { identify, titles } from './notebook.js'
+import { divider, layout } from './paper.js'
 
 /** Separate the author's words from any field report and the aide's marginal note. */
 function renderLetter(view: Briefing, index: number, width: number) {
@@ -14,18 +15,8 @@ function renderLetter(view: Briefing, index: number, width: number) {
   if (letter.type === 'report') {
     lines.push('', renderPositions(view.universe, { [letter.from]: letter.fix }))
   }
-  if (letter.context) lines.push('', divider(width, 'Your aide'), '', letter.context)
+  if (letter.context) lines.push('', divider(width, 'Your aide'), '', identify(view, letter.context))
   return lines.join('\n')
-}
-
-const titles = {
-  admiral: 'Fleet admiral',
-  chief: 'Chief of staff',
-  chart: 'Chart officer',
-  officer: 'Field officer',
-  commander: 'Commander',
-  human: 'General',
-  aide: 'Aide',
 }
 
 /** Slow work that can run while the player continues to use the desk. */
@@ -65,7 +56,7 @@ export class Desk {
     }
     if (this.overlay === 'notes') {
       title = 'Notebook'
-      content = notebook(view)
+      content = ''
       keys = '[B] Back    [H] Home'
     } else if (this.overlay === 'chart') {
       const enclosed = this.page === 'mail' && letter?.type === 'chart'
@@ -94,8 +85,8 @@ export class Desk {
       keys = this.page === 'write' ? 'Write freely. Press Enter to review.    /cancel to discard'
         : '[1] Sign & send    [2] Add a line    [3] Rewrite    [H] Discard'
     } else if (this.page === 'ask' || this.page === 'answer') {
-      title = 'Your aide'
-      content = this.page === 'answer' ? this.answer : 'Ask your aide' + (letter ? ' about the letter from ' + letter.from : '')
+      title = this.page === 'answer' ? 'Your aide    ·    Saved in notebook' : 'Your aide'
+      content = this.page === 'answer' ? identify(view, this.answer) : 'Ask your aide' + (letter ? ' about the letter from ' + letter.from : '')
       keys = this.page === 'ask' ? 'Ask a question or give an instruction.    /cancel to return'
         : '[S] Pin answer    [A] Ask aide    [B] Back    [H] Home'
     } else if (this.page === 'archive') {
@@ -240,6 +231,7 @@ export class Desk {
 
 /** Consult the public chart and filed correspondence without calling a model. */
 function archive(view: Briefing, key: string) {
+  if (key === 'old notes') return view.previousNotes.map(note => identify(view, note)).join('\n\n') || 'No earlier notebook.'
   if (key === 'sent') return view.sent.map(item => 'H+' + item.written + ' → ' + item.to + '\n' + item.body).join('\n\n') || 'No letters sent.'
   if (key === 'log') return view.history.map(item => 'H+' + item.written + ' · ' + item.from + '\n' + item.body).join('\n\n') || 'No letters opened.'
   if (key.startsWith('route ')) {
@@ -249,6 +241,6 @@ function archive(view: Briefing, key: string) {
     if (!name || !port) throw new Error('Use route <surname> <port> after opening a chart or report.')
     return renderRoute(view, name, port, args.includes('direct'), args.includes('forced'))
   }
-  return 'mail · map · notes · sent · log · route <surname> <port> [direct] [forced]\n' +
+  return 'mail · map · notes · old notes · sent · log · route <surname> <port> [direct] [forced]\n' +
     'remember <text> · forget <number> · unpin · pause · resume · wait <hours> · quit'
 }
