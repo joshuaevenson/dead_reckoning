@@ -1,3 +1,10 @@
 dist/
 node_modules/
 .wrangler/
+
+.campaign.json
+.campaign.json.tmp
+.campaign-*.json
+.campaign-*.json.tmp
+
+.dead-reckoning/

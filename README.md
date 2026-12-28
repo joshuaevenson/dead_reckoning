@@ -1,0 +1,41 @@
+# Dead Reckoning
+
+Command a fleet by correspondence. Read what your officers report, decide whom to trust and send orders in your own words. A scouting report can be hours old by the time it reaches you.
+
+## Start
+
+Use Node.js 22 or newer. A new campaign and ongoing play use paid OpenAI and TypeSafe Jev requests, including while catching up after time away. No process needs to stay open.
+
+```sh
+npm ci
+DR_SAVE=.campaign-ai.json npm start
+```
+
+The second command keeps a previous campaign intact. Repeat it to resume. Version 5 cannot read earlier saves. With no override, `npm start` plays Ceres in `.campaign.json` and `npm start -- iris` plays Iris in `.campaign-iris.json`. Run one session per save.
+
+Enter your OpenAI and Jev API keys at the hidden terminal prompts. The game stores typed keys in plain text in `.dead-reckoning/keys.json`, with owner-only file permissions. This directory is ignored by Git. Move that file aside to re-enter your keys. Alternatively, set `OPENAI_API_KEY` and `JEV_API_KEY` (or `TYPESAFE_API_KEY`) in the environment. These overrides are temporary.
+
+Game content including private briefs, correspondence, observations and notes goes to the relevant providers. Keep real secrets out of your letters. The save includes campaign secrets and your conversations with the aide. Your API keys stay separate.
+
+## A first sitting
+
+1. Press **1** for communications. Read the admiral's orders. **Enter** opens the chart officer's dispatch and then the chief of staff's advice. **P** goes back. Your aide annotates each newly opened letter and keeps notes under the controls.
+2. Press **W** to choose a recipient. Write a letter, for example “Scout the approaches to Ceres. If the crossing is clear, occupy it. If opposed, fall back to Iris and report.” Press **Enter** to review. Add another line with **2** or sign with **1**. Your courier carries the original words. The officer interprets them locally.
+3. Press **H** for Home and **3** to consult your aide. Try “Which enemy sightings are confirmed?” or “Have the papers praise their least capable commander. Make it sound sincere.” A request can fail, and you may never learn its effect. From a letter use **A** to ask about the open page. **S** pins the answer.
+4. Choose **4** to advance four hours or **0** to quit. Time continues between visits unless you choose **5** to pause. Check communications for replies. Opening an acknowledgement releases the courier.
+
+Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `log`, `map`, `route Moreau Ceres`, `remember Check the reserve`, `forget 1`, `unpin`, or `wait 4`. Use the surname on your chart. At Home, `new campaign` replaces the current save after a successful opening.
+
+## What happens between visits
+
+The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review. Opening an old chart always shows its original information.
+
+Scouts see farther and avoid battle. Deployed formations fight on contact, lose cohesion faster when outnumbered and can take ports. Forced marches consume extra stores and cohesion. A fleet must control its home depot to resupply there. Ground stays lost until retaken. Travel estimates use reported positions, so a change of course or a fight can invalidate them.
+
+## Where the decisions live
+
+- The **referee** uses Terra. It reads a prose scenario in `data/scenarios/` and the chart in `data/universe.yaml` to create the opening and private briefs. When a character escalates a novel request, the referee can add a reusable rule with a target, delay and possible outcomes. The interpreter supports private news, lasting circumstances and bounded supply or cohesion changes. It cannot execute generated code.
+- **Correspondents** use Luna. The prompts in `data/actors.yaml` combine shared background and examples with each person's responsibilities. The occasion, private knowledge and current mail come separately. The first reading of a letter caches the aide's annotation.
+- **Field officers** are the leaf actors in `src/actors/leaf.ts`. They translate correspondence into conditional missions for their own formation. Jev selects local actions, flags developments for reporting and adjudicates attempts under existing rules. The runtime applies a selected course and routes reports by courier to the officer's own headquarters.
+
+`src/model.ts` contains the two provider clients. `src/actors/` owns decisions, private mail and the player briefing. `src/engine/` owns physical effects. `src/terminal/` renders the desk. Run `npm run check` to type-check and `npm run build` to compile.
