@@ -30,7 +30,7 @@ Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `lo
 
 ## What happens between visits
 
-The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing, asking the aide and changing the clock wait for the current turn. Opened letters appear immediately. Your aide adds annotations as they arrive. Quitting allows outstanding updates to finish saving.
+The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing and asking the aide wait for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch in the background before it counts as unread. Opening it reveals the letter and its context together, files its notebook entries and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
 
 The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review. Opening an old chart always shows its original information.
 
@@ -39,7 +39,7 @@ Scouts see farther and avoid battle. Deployed formations fight on contact, lose 
 ## Where the decisions live
 
 - The **referee** uses Terra. It reads a prose scenario in `data/scenarios/` and the chart in `data/universe.yaml` to create the opening and private briefs. When a character escalates a novel request, the referee can add a reusable rule with a target, delay and possible outcomes. The interpreter supports private news, lasting circumstances and bounded supply or cohesion changes. It cannot execute generated code.
-- **Correspondents** use Luna. The prompts in `data/actors.yaml` combine shared background and examples with each person's responsibilities. The occasion, private knowledge and current mail come separately. The first reading of a letter caches the aide's annotation.
+- **Correspondents** use Luna. The prompts in `data/actors.yaml` combine shared background and examples with each person's responsibilities. The occasion, private knowledge and current mail come separately. The aide prepares annotations and notebook entries at delivery.
 - **Field officers** are the leaf actors in `src/actors/leaf.ts`. They translate correspondence into conditional missions for their own formation. Jev selects local actions, flags developments for reporting and adjudicates attempts under existing rules. The runtime applies a selected course and routes reports by courier to the officer's own headquarters.
 
 `src/model.ts` contains the two provider clients. `src/actors/` owns decisions, private mail and the player briefing. `src/engine/` owns physical effects. `src/terminal/` renders the desk. Run `npm run check` to type-check and `npm run build` to compile.

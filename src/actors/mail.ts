@@ -117,7 +117,8 @@ export function deliver(game: Campaign) {
     const actor = game.actors[packet.recipient]!
     const { effect, ...letter } = packet.payload
     if (effect) applyEffect(game, actor, effect)
-    actor.inbox.push(letter)
+    if (actor.role === 'human') game.incoming.push(letter)
+    else actor.inbox.push(letter)
   }
 }
 

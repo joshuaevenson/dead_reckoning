@@ -25,7 +25,7 @@ async function secret(label: string) {
 }
 
 /** Environment overrides are temporary. Only keys entered here are persisted. */
-export async function loadModels() {
+export async function loadModels(signal: AbortSignal) {
   const directory = '.dead-reckoning'
   const file = directory + '/keys.json'
   let keys: { openai?: string, jev?: string } = {}
@@ -54,5 +54,5 @@ export async function loadModels() {
     })
     renameSync(temporary, file)
   }
-  return connect(openai || keys.openai!, jev || keys.jev!)
+  return connect(openai || keys.openai!, jev || keys.jev!, signal)
 }

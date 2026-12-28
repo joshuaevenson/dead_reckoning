@@ -1,5 +1,5 @@
 /** Navigate correspondence without interpreting the player's prose or seeing hidden positions. */
-import { askAide, playerBriefing, sign, type Briefing } from '../actors/human.js'
+import { askAide, playerBriefing, readLetter, sign, type Briefing } from '../actors/human.js'
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
 import { renderMap, renderPositions, renderRoute } from './map.js'
@@ -29,9 +29,10 @@ const titles = {
 }
 
 /** Slow work that can run while the player continues to use the desk. */
-export type DeskTask =
-  | { type: 'read', index: number }
-  | { type: 'advance', hours: number }
+export type DeskTask = {
+  type: 'advance'
+  hours: number
+}
 
 export class Desk {
   page: 'home' | 'mail' | 'choose' | 'write' | 'sign' | 'ask' | 'answer' | 'archive' = 'home'
@@ -41,7 +42,7 @@ export class Desk {
   answer = ''
   notice = ''
   advancing: Promise<void> | undefined
-  annotating = new Set<number>()
+  preparing = false
   sheet = 0
   more = false
   returnSheet = 0
@@ -54,7 +55,7 @@ export class Desk {
     const letter = view.history[this.index]
     const composing = this.page === 'write' || this.page === 'ask'
     let title = 'Your desk    ·    ' + view.name
-    let content = (view.unread ? view.unread + ' unread' : 'All letters read') +
+    let content = (view.unread ? view.unread + ' unread' : this.preparing ? 'Preparing dispatches…' : 'All letters read') +
       '    ·    ' + view.couriers + ' couriers available'
     let keys = '[1] Communications    [2] Write a letter    [3] Ask your aide\n[M] Chart    [4] Advance 4h    [5] ' +
       (session.paused ? 'Resume' : 'Pause') + '    [0] Save & quit    [help] More'
@@ -80,7 +81,6 @@ export class Desk {
       title = 'Letter ' + (this.index + 1) + '/' + (view.history.length + view.unread) +
         '    From ' + letter.from + (contact ? '  ·  ' + titles[contact.role] : '')
       content = renderLetter(view, this.index, width)
-      if (this.annotating.has(this.index)) content += '\n\nYour aide is taking notes…'
       keys = '[Enter] Next    [P] Prev' + (letter.type === 'chart' ? '    [M] Chart' : '') +
         '    [W] Write    [A] Ask aide    [H] Home'
     } else if (this.page === 'choose') {
@@ -207,16 +207,12 @@ export class Desk {
       const first = view.unread ? view.history.length : view.history.length - 1
       const next = this.page === 'mail' ? this.index + (key === 'p' ? -1 : 1) : first
       if (next < 0 || next >= view.history.length + view.unread) {
-        this.notice = 'No more letters in that direction.'
+        if (!this.preparing || this.page === 'mail') this.notice = 'No more letters in that direction.'
         return
       }
+      readLetter(game, next)
       this.index = next
       this.page = 'mail'
-      if (view.history[next]?.context !== undefined) return
-      return {
-        type: 'read',
-        index: next,
-      }
     } else if (key === '4' || key.startsWith('wait ')) {
       const hours = key === '4' ? 4 : Number(key.slice(5))
       if (this.advancing) throw new Error('The campaign is already advancing.')
@@ -225,7 +221,6 @@ export class Desk {
         hours,
       }
     } else if (['5', 'pause', 'resume'].includes(key)) {
-      await this.advancing
       session.paused = key === '5' ? !session.paused : key === 'pause'
       session.clock = Date.now()
     } else if (key.startsWith('remember ')) {

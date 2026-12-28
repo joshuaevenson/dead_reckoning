@@ -72,6 +72,7 @@ export type Letter = {
   acknowledges?: number
   body: string
   context?: string
+  notes?: string[]
 } & (
   | { type: 'letter' }
   | { type: 'chart', chart: Record<string, Fix> }
@@ -119,6 +120,8 @@ export interface Campaign {
   actors: Record<string, Actor>
   player: string
   packets: Packet<Letter & { effect?: Rule['outcomes'][number] }>[]
+  openingPending: boolean
+  incoming: Letter[]
   sent: Dispatch[]
   couriers: number
   rules: (Rule & { fleet: string })[]

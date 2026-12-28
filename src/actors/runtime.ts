@@ -33,7 +33,7 @@ export async function openingMail(game: Campaign, models: Models) {
     chief: 'Your first assessment of the choices facing the general.',
   }
   const staff = ['admiral', 'chart', 'chief'] as const
-  general.inbox = await Promise.all(staff.map(async role => {
+  game.incoming = await Promise.all(staff.map(async role => {
     const actor = colleagues(game, general).find(person => person.role === role)!
     const { body } = await models.generate('character', prompt(game.prompts, 'correspondence', role), {
       occasion: occasions[role],
@@ -41,7 +41,7 @@ export async function openingMail(game: Campaign, models: Models) {
       to: game.player,
       dispositions: role === 'admiral' ? undefined : chart,
     }, letterBody)
-    const letter = {
+    return {
       ...(role === 'chart' ? {
         type: 'chart' as const,
         chart,
@@ -52,10 +52,9 @@ export async function openingMail(game: Campaign, models: Models) {
       received: 0,
       body,
     }
-    // Keep a sender's copy separate from annotations the aide may add later.
-    actor.history.push({ ...letter })
-    return letter
   }))
+  // Commit all sender copies together, before the aide adds any private notes.
+  for (const letter of game.incoming) game.actors[letter.from]!.history.push({ ...letter })
   for (const enemy of Object.values(game.actors).filter(actor => actor.role === 'commander')) {
     enemy.history.push({
       type: 'chart',
