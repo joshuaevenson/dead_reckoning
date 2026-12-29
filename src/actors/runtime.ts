@@ -1,10 +1,12 @@
 /** Schedule reviews and route typed actions to the formation or courier attached to each post. */
 import { z } from 'zod'
+import { demonstration } from '../engine/stations.js'
 import { setCourse } from '../engine/movement.js'
 import type { Models } from '../model.js'
 import { colleagues, escalation, perspective, player, prompt, type Actor, type Campaign, type Officer } from './common.js'
+import { dossier, reconnoiter, receivedAt } from './intelligence.js'
 import { leafActor } from './leaf.js'
-import { deliver, dispositions, fileMail, fix, letterBody, reply, send } from './mail.js'
+import { deliver, dispositions, fileMail, fix, liaise, letterBody, reply, send } from './mail.js'
 import { escalate } from './system.js'
 
 const response = letterBody.extend({
@@ -20,29 +22,39 @@ const commandResponse = z.object({
 /** Staff write their first dispatches from their private briefs. */
 export async function openingMail(game: Campaign, models: Models) {
   const general = player(game)
-  const occasions = {
-    admiral: 'Opening orders to the general about the threat and the purpose of the expedition.',
-    chart: 'The general already has the chart. Flag the most important route or gap in our reconnaissance.',
-    chief: 'Your first assessment of the choices facing the general.',
-  }
-  const staff = ['admiral', 'chart', 'chief'] as const
-  game.incoming = await Promise.all(staff.map(async role => {
-    const actor = colleagues(game, general).find(person => person.role === role)!
-    const { body } = await models.generate('character', prompt(game.prompts, 'correspondence', role), {
-      occasion: occasions[role],
-      ...perspective(game, actor),
+  const staff = colleagues(game, general)
+  const admiral = staff.find(actor => actor.role === 'admiral')!
+  const intelligence = staff.find(actor => actor.role === 'intelligence')!
+  const records = receivedAt(game, general.home)
+  const [orders, packet] = await Promise.all([
+    models.generate('character', prompt(game.prompts, 'correspondence', 'admiral'), {
+      ...perspective(game, admiral),
       to: game.player,
-      dispositions: role === 'admiral' ? undefined : game.openingChart,
-    }, letterBody)
-    return {
-      type: 'letter' as const,
-      from: actor.person.name,
+      occasion: 'Opening orders. State the political purpose, what must be defended and why. Leave tactics to the general.',
+    }, letterBody),
+    models.generate('character', prompt(game.prompts, 'correspondence', 'intelligence'), {
+      ...perspective(game, intelligence),
       to: game.player,
-      written: 0,
-      received: 0,
-      body,
-    }
-  }))
+      occasion: 'Opening intelligence packet. Give the single most important uncertainty and a way to investigate it. The dossier and port records are enclosed separately.',
+      records,
+    }, letterBody.extend({ dossier })),
+  ])
+  game.incoming = [{
+    type: 'letter',
+    from: admiral.person.name,
+    to: game.player,
+    written: 0,
+    received: 0,
+    body: orders.body,
+  }, {
+    type: 'intelligence',
+    from: intelligence.person.name,
+    to: game.player,
+    written: 0,
+    received: 0,
+    ...packet,
+    records,
+  }]
   // Commit all sender copies together, before the aide adds any private notes.
   for (const letter of game.incoming) game.actors[letter.from]!.history.push({ ...letter })
   for (const enemy of Object.values(game.actors).filter(actor => actor.role === 'commander')) {
@@ -70,6 +82,7 @@ async function command(game: Campaign, actor: Actor, models: Models) {
     ...view,
     incoming,
     available,
+    commercialRecords: receivedAt(game, actor.home),
     pending: actor.pending,
     couriers: game.couriers - actor.pending.length,
   }, commandResponse)
@@ -84,20 +97,35 @@ async function command(game: Campaign, actor: Actor, models: Models) {
 
 /** Only the runtime can bind a leaf decision to its own formation and reporting chain. */
 async function reviewFormation(game: Campaign, officer: Officer, models: Models) {
-  const actions = await leafActor(officer, perspective(game, officer), fix(game, officer), game.prompts, models)
+  const fleet = colleagues(game, officer)
+  const headquarters = fleet.find(actor => actor.role === 'human' || actor.role === 'commander')!
+  const peers = game.world.hour < (officer.liaisonCourierBack ?? 0) ? []
+    : fleet.filter(actor => actor.role === 'officer').map(actor => actor.person.name)
+  const observation = fix(game, officer)
+  await reconnoiter(game, officer, observation, models)
+  const actions = await leafActor(officer, perspective(game, officer), observation, headquarters.person.name, peers, game.prompts, models)
   for (const action of actions) {
     switch (action.type) {
+      case 'demonstration':
+        demonstration(game.world, game.world.formations[officer.person.name]!, action.action)
+        break
       case 'course':
         setCourse(game.world.universe, game.world.formations[officer.person.name]!, action.command)
         break
+      case 'liaison':
+        liaise(game, officer, action.to, action.body)
+        break
       case 'report':
-        reply(game, officer, action.body)
+        delete officer.closePass
+        action.fix.supply = game.world.formations[officer.person.name]!.supply
+        reply(game, officer, action.body, action.fix)
         break
       case 'escalate':
         await escalate(game, officer, action.request, models)
         break
     }
   }
+  fileMail(officer)
 }
 
 /** Each post reviews only the mail it had at the beginning of this watch. */

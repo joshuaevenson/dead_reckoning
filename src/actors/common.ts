@@ -1,5 +1,6 @@
 /** Serializable actors and correspondence. Model clients and credentials never enter a game. */
 import { z } from 'zod'
+import type { authority, dossier, Evidence } from './intelligence.js'
 import type { Packet } from '../engine/communication.js'
 import type { Command, World } from '../engine/world.js'
 import type { Observation } from '../engine/visibility.js'
@@ -38,16 +39,24 @@ export const prompts = z.object({
   world: z.string(),
   system: z.string(),
   setup: z.string(),
+  assembly: z.string(),
+  customs: z.string(),
   expand: z.string(),
   correspondence: z.string(),
   escalation: z.string(),
   admiral: z.string(),
   chart: z.string(),
   chief: z.string(),
+  intelligence: z.string(),
+  quartermaster: z.string(),
+  gunnery: z.string(),
+  council: z.string(),
   aide: z.string(),
+  dictation: z.string(),
   officer: z.string(),
   commander: z.string(),
   troops: z.string(),
+  reporting: z.string(),
   port: z.string(),
 })
 
@@ -59,14 +68,39 @@ export function prompt(text: Prompts, ...sections: (keyof Prompts)[]) {
 }
 
 export type Rule = z.infer<typeof mechanic>
-export type Role = 'human' | 'commander' | 'officer' | 'admiral' | 'chart' | 'chief' | 'aide'
+export const specialists = ['intelligence', 'chart', 'quartermaster', 'gunnery'] as const
+export type Advisor = typeof specialists[number] | 'chief'
+export type Role = 'human' | 'commander' | 'officer' | 'admiral' | 'aide' | Advisor
+
+export interface Meeting {
+  hour: number
+  question: string
+  opinions: {
+    role: Advisor
+    name: string
+    recommendation: string
+  }[]
+}
+
+interface Sighting {
+  observed: number
+  ships: number
+  sectors: string[]
+}
+
 export interface Fix extends Observation {
+  earlierContact?: Sighting
+  evidence?: Evidence
+  unit?: string
   course: Command
 }
 
 export const assessment = z.object({
+  mission: z.string().max(80).nullable(),
+  focus: z.string().nullable(),
   situation: z.string().max(150),
   decision: z.string().max(90).nullable(),
+  inquiry: z.string().max(100).nullable(),
   advice: z.array(z.object({
     from: z.string(),
     recommendation: z.string().max(80),
@@ -75,6 +109,7 @@ export const assessment = z.object({
 
 /** Dated artifacts travel inside the same envelope as the sender's words. */
 export type Artifact =
+  | { type: 'intelligence', dossier: z.infer<typeof dossier>, records: Evidence[] }
   | { type: 'chart', chart: Record<string, Fix> }
   | { type: 'report', fix: Fix }
   | { type: 'port', port: string, owner: string }
@@ -97,6 +132,13 @@ export interface Dispatch {
   body: string
 }
 
+/** A filed letter is stable. Minutes and answers can be replaced, so preserve their text. */
+export type DraftSource =
+  | { type: 'desk' }
+  | { type: 'letter', index: number }
+  | { type: 'meeting', meeting: Meeting }
+  | { type: 'answer', text: string }
+
 interface Post {
   person: z.infer<typeof person>
   fleet: string
@@ -110,6 +152,9 @@ interface Post {
 
 export interface Officer extends Post {
   role: 'officer'
+  unit?: string
+  reportCourierBack?: number
+  liaisonCourierBack?: number
   plan: z.infer<typeof mission>[]
   log: {
     hour: number
@@ -119,6 +164,8 @@ export interface Officer extends Post {
     enemyFormations: number
     engaged: boolean
   }[]
+  inspection?: Evidence
+  closePass?: Sighting
   lastSignal?: string
   lastReport?: Fix
 }
@@ -126,6 +173,8 @@ export interface Officer extends Post {
 export type Actor = Officer | (Post & { role: Exclude<Role, 'officer'> })
 
 export interface Campaign {
+  authorities?: z.infer<typeof authority>[]
+  circulars?: Evidence[]
   name: string
   world: World
   prompts: Prompts
@@ -137,13 +186,15 @@ export interface Campaign {
   standardComplements?: boolean
   incoming: Letter[]
   sent: Dispatch[]
+  drafts?: (Dispatch & { source: DraftSource })[]
   couriers: number
-  rules: (Rule & { fleet: string })[]
+  rules: (Rule & { fleet: string, author?: string })[]
   assessment?: z.infer<typeof assessment>
   notes: string[]
   reminders: string[]
   pinned: string
   conversation: string[]
+  meeting?: Meeting
 }
 
 /** Give an actor only public geography, its own memory and messages it has actually read. */
@@ -157,7 +208,7 @@ export function perspective(game: Campaign, actor: Actor) {
     memory: actor.memory,
     circumstances: actor.circumstances,
     correspondence: actor.history.slice(-6),
-    capabilities: game.rules.filter(rule => rule.fleet === actor.fleet).map(rule => ({
+    capabilities: game.rules.filter(rule => rule.author === actor.person.name).map(rule => ({
       name: rule.name,
       appliesTo: rule.appliesTo,
     })),

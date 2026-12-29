@@ -8,10 +8,10 @@ Use Node.js 22 or newer. A new campaign and ongoing play use paid OpenAI and Typ
 
 ```sh
 npm ci
-DR_SAVE=.campaign-ai.json npm start
+DR_SAVE=.campaign-intelligence.json npm start
 ```
 
-The second command keeps a previous campaign intact. Repeat it to resume. Version 5 cannot read earlier saves. With no override, `npm start` plays Ceres in `.campaign.json` and `npm start -- iris` plays Iris in `.campaign-iris.json`. Run one session per save.
+The second command starts The Twin Crossings in a separate save. Repeat it to resume. Existing saves retain their original chart, officers and correspondence. Start a fresh campaign to get prewar records, civilian witnesses and the new opening packet. Version 5 cannot read earlier saves. With no override, `npm start` plays Ceres in `.campaign.json` and `npm start -- iris` plays Iris in `.campaign-iris.json`. Run one session per save.
 
 Enter your OpenAI and Jev API keys at the hidden terminal prompts. The game stores typed keys in plain text in `.dead-reckoning/keys.json`, with owner-only file permissions. This directory is ignored by Git. Move that file aside to re-enter your keys. Alternatively, set `OPENAI_API_KEY` and `JEV_API_KEY` (or `TYPESAFE_API_KEY`) in the environment. These overrides are temporary.
 
@@ -24,13 +24,51 @@ Game content including private briefs, correspondence, observations and notes go
 3. Press **H** for Home and **3** to consult your aide. Try “Which enemy sightings are confirmed?” or “Have the papers praise their least capable commander. Make it sound sincere.” A request can fail, and you may never learn its effect. From a letter use **A** to ask about the open page. **S** pins the answer.
 4. Choose **4** to advance four hours or **0** to quit. Time continues between visits unless you choose **5** to pause. Check communications for replies. Opening an acknowledgement releases the courier.
 
-Opening a letter shows only new or changed notebook entries below the controls. Your aide keeps one sentence on the situation, one urgent decision if needed and up to two recommendations. Orders awaiting replies appear by recipient and time. Type `sent` for full orders, `log` for opened letters or `consultations` for past questions and answers. When you ask a question, the aide can consult all three records.
+Opening a letter shows only new or changed notebook entries below the controls. Your aide keeps the mission, the situation, one urgent decision if needed and up to two attributed recommendations. The notebook compares a letter to the front with an ordinary or forced march from the depot. Orders awaiting replies appear by recipient and time. Type `sent` for full orders, `log` for opened letters or `consultations` for past questions and answers. When you ask a question, the aide can consult all three records.
 
-Field reports, charts and port notices carry **artifacts** that update the notebook automatically when opened. Each field letter keeps its original position, course, ship count, cohesion, supply and sightings directly below the text. A late chart cannot replace a more recent observation.
+Field reports, charts and port notices carry **artifacts** that update the notebook automatically when opened. Each field letter keeps the officer’s unit, mission, position, ship count, cohesion, supply and sightings as reported when it was written. You can also see them in `log` and on the source letter while drafting. Older reports without unit names show the type of command. A late chart cannot replace a more recent observation.
 
-Home shows ship counts by commander. On smaller terminals, use **N** for the full table or **M** for detailed reports. Compare the report times before committing reinforcements. A scout can see nearby friendly forces fighting while remaining out of combat. Enemy counts are formations in sensor range. Scouts also estimate ships to the nearest five. Reports may overlap, so adding sightings can count the same ships twice.
+Home shows ship counts by commander. On smaller terminals, use **N** for the full table or **M** for detailed reports. Compare the report times before committing reinforcements. A scout can see nearby friendly forces fighting while remaining out of combat. Enemy counts are formations in sensor range. On a close pass, scouts estimate ships to the nearest five. Distant columns can merge into a single return. A heavy drive wake could be a large force or a smaller one marching hard. Reports may overlap, so adding sightings can count the same ships twice.
 
-Each formation keeps its starting ships when its mission changes. Combat uses the ratio of deployed ships to determine cohesion loss. The simulation does not yet track individual ship losses. Version 5 saves created before ship counts used equally weighted formations. They now use standard sizes of 24 ships per line formation and six per scouting detachment, based on their opening assignments.
+An engagement pins the ships in place. The return compares local firepower, lists the ships lost in that engagement and counts enemy losses the observer witnessed. Different reports may describe the same wreck. A formation can be winning locally while the larger battle remains undecided. A broken formation must withdraw to its depot and regain 25% cohesion. Lost ships stay lost. Older version 5 saves without ship counts start with standard sizes of 24 per line formation and six per scouting detachment. Earlier reports retain their original contents.
+
+### Getting help to the front
+
+Couriers fly straight at four times a ship’s corridor speed. Use a letter to change the orders of a commander already at the front. To reinforce that commander, write to the officer whose ships should move. They must receive and review your letter before setting out.
+
+In The Twin Crossings, the northern road leads through Ceres to the transports. The southern road through Dione threatens Vesta itself. Committing both reserves covers both roads but leaves no fresh force at the depot. Waiting for patrols to locate the stronger column can cost you the chance to reinforce at ordinary speed.
+
+Press **M** to compare arrival times. From Vesta, a courier reaches either crossing in three hours. Ships need 12 hours 30 minutes by corridor or 8 hours 30 minutes forced, plus the local order delay. Switching between Ceres and Dione takes 17 hours 15 minutes at ordinary speed after orders arrive. These estimates assume a clear route. Type `route Keller Ceres` or `route Keller Dione forced` for the sequence from a particular officer’s last reported position. Drafting a letter also shows the estimated courier time.
+
+### Reading intelligence
+
+The admiral sends orders. The intelligence officer follows with a separate packet about the opposing commander, prewar estimates, political interests and available commercial circulars. Press **I** to consult the packet, the aide’s current question, dated evidence, sightings and the latest council discussion. While writing, type `/intel`. Press **B** to return to the same page. Only opening a dispatch files its contents.
+
+A record marked H-6 was compiled six hours before the campaign opened. A port official chooses what to publish. A count of passages can include the same ships twice. Fuel levels show what remains in the station, and tanker runs measure loading activity. Compare these independent readings. A blank tells you nothing. Zero tanker runs applies to the stated observation window alone.
+
+### Directing reconnaissance
+
+New Ceres campaigns request two light patrols per fleet. Existing campaigns keep their original officers. Press **W** and choose a scout. Try “Watch the Rhea approach. Warn Moreau if a column heads west. Stay in contact until relieved.” Scouts can extend patrols along adjacent corridors under standing orders. Their returns distinguish estimated ship counts by sector, heading and visible firing. An enemy heading west could turn again before the letter reaches you.
+
+Try “Reach Rhea, check the tanker berths and ask for the port books. Warn Moreau if you find signs of a second column.” A patrol investigating its assigned port can read local tanker records, and a civilian official may release additional information. The inspection travels with the next field return. A close sighting made while the courier is away keeps its original date.
+
+During mobilization, stations issue fuel and record tanker runs of up to twelve ship loads. A commander may load light to reduce the signature at the cost of endurance. Officers at a port can also receive orders to dump station fuel or send their ships through the berths again. Both demonstrations cost four hours of the formation’s supplies. They change the physical evidence. Whether anyone sees it or draws the intended conclusion depends on their own reconnaissance.
+
+### Meeting your advisors
+
+Press **6** at the desk to meet your advisors, even immediately after the opening letters. The intelligence officer opens the discussion. Each officer hears the previous speakers and can challenge an assumption, offer a different plan or simply agree. The chief of staff speaks last. The chart officer remains available here and by letter. Press **Q** to put a follow-up question to the room or **W** to write an order yourself.
+
+The council works from your opened correspondence, reported positions, sent orders and each advisor’s own experience. Each meeting or follow-up uses five paid Luna calls. It sends no mail, commits no couriers and issues no orders. Type `minutes` to reread the latest meeting for free. Your aide can refer to it too. Existing version 5 campaigns gain the missing staff on load.
+
+### Dictating orders and taking notes
+
+From Home, a letter, an aide’s answer or a council meeting, press **D**. Type your plan and press Enter. For example, “Take the chief’s advice on Keller. Tell Voss to avoid a general engagement until Moreau arrives.” The aide uses one Luna call and files the proposed letters under **Write**. The count updates while you stay on the same page. You can continue reading and dictating. Your source document stays with each draft.
+
+Press **W** or **2** to open Write. With pending letters, **S** signs and sends them all. Letters for one officer travel together in draft order. If a recipient is awaiting a reply or you have too few couriers, the whole batch stays unsigned. Choose individual letters to prioritize them.
+
+Choose a draft number, then **2** to add a line, **3** to rewrite, **B** to keep it for later, **X** to discard, or **1** to sign and send that letter alone. **C** starts a new letter from the list. You can keep a handwritten letter with **B** too. Only signing uses a courier. Unsigned drafts survive a restart.
+
+Type `note Check the road through Iris before committing Keller` to save your own thought without a model call. Your notes and source appear first in the notebook when you write or review a draft. Type `forget 1` to remove the first note.
 
 **N** opens the full notebook. Use **<** and **>** to turn pages. The notebook stays below the controls from recipient selection through signing. While typing a letter, use `/prev` and `/more` to turn notebook pages, or `/notes` to expand the notebook and **B** to return. For long letters or recipient lists, `/up` and `/down` page the upper section independently.
 
@@ -44,15 +82,18 @@ The desk opens on the last complete turn. While the campaign catches up, you can
 
 The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review.
 
-Standing orders require officers to report when they gain or lose contact and when fighting starts or stops. Scouts and engaged formations send an update after four hours without a report. Other news is at the officer's discretion. A report written at H+4 still needs a courier to reach you. The map retains each formation's last known position until you open newer information.
+Each field officer has one courier for headquarters and one for neighboring officers. Each is away for a round trip measured at dispatch. Replies to your orders ride back on your courier. While the report courier is away, officers keep observing and making decisions. On its return they compare the latest observation with the last dispatch.
+
+Scouts report contact gained or lost, changes in strength or heading, fighting, and completed sweeps of clear ports. Ordinary travel, closer range and the passage of four hours alone do not warrant a scout report. Two scouts may independently confirm the same contact. Engaged formations still try to report after four hours. The map retains each formation's last known position until you open newer information.
 
 Scouts see farther and avoid battle. Deployed formations fight on contact, lose cohesion faster when outnumbered and can take ports. Forced marches consume extra stores and cohesion. A fleet must control its home depot to resupply there. Ground stays lost until retaken. Travel estimates use reported positions, so a change of course or a fight can invalidate them.
 
 ## Where the decisions live
 
-- The **referee** uses Terra. It reads a prose scenario in `data/scenarios/` and the chart in `data/universe.yaml` to create the opening and private briefs. When a character escalates a novel request, the referee can add a reusable rule with a target, delay and possible outcomes. The interpreter supports private news, lasting circumstances and bounded supply or cohesion changes. It cannot execute generated code.
+- The **referee** uses Terra. It reads a prose scenario in `data/scenarios/` and the chart in `data/universe.yaml` to establish political constraints, available forces, assembly ports and private background before any commander chooses a plan. When a character escalates a novel request, the referee can add a reusable rule with a target, delay and possible outcomes. The interpreter supports private news, lasting circumstances and bounded supply or cohesion changes. It cannot execute generated code.
+- **Commanders** use Luna independently to plan mobilization. Each receives only a private mandate, personal background, the public geography and a roll of their own units. A subordinate gets their individual directive. Named civilian officials use Jev to decide which entries from their own local registers to share. These setup calls are paid.
 - **Correspondents** use Luna. The prompts in `data/actors.yaml` combine shared background and examples with each person's responsibilities. The occasion, private knowledge and current mail come separately. The aide revises the brief in delivery order, building on the previous version.
-- **Field officers** are the leaf actors in `src/actors/leaf.ts`. They translate correspondence into conditional missions for their own formation. Jev selects local actions, flags developments for reporting and adjudicates attempts under existing rules. The runtime applies a selected course and routes reports by courier to the officer's own headquarters.
+- **Field officers** are the leaf actors in `src/actors/leaf.ts`. They translate correspondence into conditional missions for their own formation. Jev selects local actions, flags developments for reporting and adjudicates attempts under existing rules. The runtime applies a selected course and routes reports to headquarters and direct letters between fellow officers by courier.
 
 `src/model.ts` contains the two provider clients. `src/actors/` owns decisions, private mail and the player briefing. `src/engine/` owns physical effects. `src/terminal/` renders the desk. Run `npm run check` to type-check and `npm run build` to compile.
 

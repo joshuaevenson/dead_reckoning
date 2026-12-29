@@ -6,6 +6,7 @@ import type { Models } from './model.js'
 import { resolveCombat } from './engine/combat.js'
 import { consumeMarchReserves, updateLogistics } from './engine/logistics.js'
 import { updateFormationPosition } from './engine/movement.js'
+import { recordPassage } from './engine/stations.js'
 import { occupyPorts } from './engine/territory.js'
 import { stepHours } from './engine/world.js'
 
@@ -20,9 +21,11 @@ export async function advanceSimulation(campaign: Campaign, hours: number, model
     world.hour += stepHours
     for (const formation of formations) {
       consumeMarchReserves(formation)
+      const next = formation.legs[0]
       updateFormationPosition(world.universe, formation)
+      if (next && formation.legs[0] !== next) recordPassage(world, formation, next.destination)
     }
-    resolveCombat(formations)
+    resolveCombat(world)
     for (const formation of formations) updateLogistics(world, formation)
     const changes = occupyPorts(world)
     await Promise.all([reportTransfers(campaign, changes, models), runActors(campaign, models)])

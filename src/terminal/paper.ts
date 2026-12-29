@@ -49,6 +49,7 @@ interface Paper {
   notesOpen: boolean
   spacious: boolean
   writing: boolean
+  reference: string
   letterSheet: number
   noteLine: number | undefined
   reading: boolean
@@ -110,7 +111,7 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const keys = groupedLines(paper.keys, width)
   const document = wrap([paper.notice, paper.content].filter(Boolean).join('\n\n'), width)
   const space = Math.max(1, rows - title.length - keys.length - 4)
-  const entries = notebook(view, width).map(entry => wrap(entry, width))
+  const entries = notebook(view, width, paper.writing, paper.reference).map(entry => wrap(entry, width))
   const gap = rows >= 20 ? [''] : []
   const room = space - gap.length - 1
   const letter = paper.writing ? letterPage(document, room, paper.letterSheet) : undefined
@@ -118,13 +119,16 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const available = Math.max(1, room - (letter?.height ?? content.length))
   const desk = paper.writing || paper.home || (paper.spacious && available >= 5)
   // Fit ship counts alongside the map on short desks. The full table remains under N.
-  if (paper.home && Object.keys(view.latest).length && entries[0]!.length + entries[1]!.length + 1 > available) {
+  const briefHeight = view.assessment ? (entries[2]?.length ?? 0) + 1 : 0
+  if (paper.home && Object.keys(view.latest).length && entries[0]!.length + entries[1]!.length + 1 + briefHeight > available) {
     const sizes = Object.entries(view.latest).map(([name, fix]) => name + ' ' + fix.ships)
     const heading = view.standardComplements ? 'Ships (standard)' : 'Ships'
     const summary = groupedLines([heading, ...sizes].join('   '), width)
     const diagram = entries[0]!
     const fits = diagram.length + summary.length + 1 <= available
+    const fullTable = entries[1]!
     entries.splice(0, 2, ...(fits ? [diagram, summary] : [summary, diagram]))
+    entries.push(fullTable)
   }
   const shortcut = paper.composing ? '/notes' : '[N]'
   const preview = paper.notesOpen ? [] : [...gap, divider(width, shortcut + ' Notebook')]

@@ -1,25 +1,28 @@
-# Positions and fast corridors are shared by every campaign.
+# The only fast links between the two roads are at the depots.
 locations:
   Vesta:
     x: 0
     y: 6
   Iris:
     x: 4
-    y: 2
+    y: 1
   Juno:
     x: 4
-    y: 10
+    y: 11
   Ceres:
-    x: 8
-    y: 6
+    x: 10
+    y: 1
+  Dione:
+    x: 10
+    y: 11
   Pallas:
-    x: 12
-    y: 2
-  Rhea:
-    x: 12
-    y: 10
-  Titan:
     x: 16
+    y: 1
+  Rhea:
+    x: 16
+    y: 11
+  Titan:
+    x: 20
     y: 6
 corridors:
   - [Vesta, Iris]
@@ -27,6 +30,6 @@ corridors:
   - [Ceres, Pallas]
   - [Pallas, Titan]
   - [Vesta, Juno]
-  - [Juno, Ceres]
-  - [Ceres, Rhea]
+  - [Juno, Dione]
+  - [Dione, Rhea]
   - [Rhea, Titan]

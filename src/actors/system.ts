@@ -6,7 +6,7 @@ import { mechanic, prompt, type Actor, type Campaign, type escalation, type Rule
 /** Register a data-only rule once and deliver its consequence privately, after the modeled delay. */
 export async function escalate(game: Campaign, source: Actor, request: z.infer<typeof escalation>, models: Models) {
   if (!request) return
-  let rule = game.rules.find(item => item.fleet === source.fleet && item.name === request.rule)
+  let rule = game.rules.find(item => item.author === source.person.name && item.name === request.rule)
   if (!rule) {
     const design = await models.generate('system', prompt(game.prompts, 'system', 'expand'), {
       source: source.person,
@@ -19,11 +19,12 @@ export async function escalate(game: Campaign, source: Actor, request: z.infer<t
         fleet: actor.fleet,
         role: actor.role,
       })),
-      chart: game.world.universe,
+      world: game.world,
       existing: game.rules.filter(item => item.fleet === source.fleet),
     }, mechanic)
     rule = {
       ...design,
+      author: source.person.name,
       fleet: source.fleet,
     }
     if (!rule.name.trim() || rule.outcomes.length < 2 || rule.outcomes.length > 5 ||
@@ -37,9 +38,8 @@ export async function escalate(game: Campaign, source: Actor, request: z.infer<t
   const answer = await models.decide({
     attempt: request.request,
     initiator: source.person.name,
-    audience: target.person,
-    memory: target.memory,
-    circumstances: target.circumstances,
+    recipient: target.person.name,
+    hour: game.world.hour,
   }, {
     outcome: {
       type: 'choice',

@@ -1,4 +1,26 @@
-The Ceres crossing. Each fleet has three couriers. The Vesta Expedition needs the crossing for its transports. Titan Fleet is advancing from the east to seize it.
-Voss leads I Corps from Iris toward Ceres. Moreau commands II Corps at Juno, Keller III Corps and Renard the reserve at Vesta.
-Add a separate light scouting detachment screening the approach to Ceres. Titan has a comparable army, with scouts out and an
-advance guard at Pallas. Both generals know the geography but neither knows the other's exact dispositions.
+Name the campaign The Twin Crossings. Each headquarters has three couriers. Vesta's transports need Ceres in the north.
+Dione guards the southern road through Juno to Vesta, our only depot. Titan can turn our flank
+there without ever passing Ceres. The admiral must explain why both crossings matter. Vesta's
+Assembly must keep food transports moving before rationing starts in two days.
+Titan's Directorate has publicly demanded passage for its merchants and an end to Vesta's
+inspection regime. Ceres controls inspections. A breakthrough at Dione threatens the depot.
+Both governments know this dispute. The intelligence office has last month's naval rolls and
+the rival commander's campaign history, not current dispositions. Pallas and Rhea are
+commercial ports with independent local governments. Their officials control the port books.
+
+Voss leads I Corps from Iris to deploy at Ceres. Moreau leads II Corps from Juno to deploy at Dione.
+Each has 24 ships. Keller's III Corps and Renard's reserve (24 ships each) hold at Vesta until ordered.
+Two independent light patrols of four ships each are already ahead. Lefevre starts at Ceres
+reconnoitering toward Pallas for Voss. The other starts at Dione reconnoitering toward Rhea for Moreau.
+Name each supported commander in the patrol's brief. Warn that officer directly as well as reporting to HQ.
+Give the chief and chart officer different judgments of Voss's aggressive reputation.
+
+Titan's mandate to its commander alone: choose the main attack during assembly.
+Both Pallas and Rhea are permitted starts for each forward line corps. Use both roads.
+Send two 24-ship corps together from Pallas to deploy at Ceres if north, or from Rhea to deploy
+at Dione if south. On the opposite road send one 20-ship corps forward to pin the defenders at
+the other crossing. Two light patrols screen the respective advances, one from each port.
+Consider misleading Vesta about which column the supply train supports. Keep a fresh 28-ship corps
+at Titan to exploit an opening or reinforce the decisive attack. Brief Titan's general to press
+on toward Vesta if the southern road opens, or deny the transports passage if the north gives way.
+Both sides know the roads. No one at Vesta knows which attack is stronger. Keep actual strengths and intentions out of the Vesta briefs. Let the patrols discover them.

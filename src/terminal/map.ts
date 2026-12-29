@@ -1,4 +1,5 @@
 /** Draw the fixed chart with friendly labels from the latest reviewed fixes only. */
+import { recordLine } from './intelligence.js'
 import type { Fix } from '../actors/common.js'
 import type { Briefing } from '../actors/human.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
@@ -6,8 +7,10 @@ import { locationAt, nearestSector, type Point, type Universe } from '../engine/
 import { estimateOrder } from '../actors/human.js'
 
 /** Keep fractional travel estimates legible on the chart. */
-function duration(hours: number) {
-  return hours + 'h'
+export function duration(hours: number) {
+  const minutes = Math.round(hours * 60)
+  const parts = [minutes >= 60 ? Math.floor(minutes / 60) + 'h' : '', minutes % 60 ? minutes % 60 + 'm' : '']
+  return parts.filter(Boolean).join(' ') || '0m'
 }
 
 /** Describe a known fix relative to the closest charted port. */
@@ -22,7 +25,7 @@ function disposition(universe: Universe, fix: Fix, detailed = false) {
   const { destination, direct, forced, type } = fix.course
   const position = detailed ? describePosition(universe, fix.position)
     : fix.location ?? 'near ' + nearestSector(universe, fix.position)
-  const duty = fix.engaged ? 'Fighting' : type === 'reconnoiter' ? 'Scouting'
+  const duty = fix.broken ? (fix.moving ? 'Retreating' : 'Regrouping') : fix.engaged ? 'Fighting' : type === 'reconnoiter' ? 'Scouting'
     : type === 'withdraw' ? 'Withdrawing' : fix.moving ? 'Advancing' : 'Deployed'
   let result = duty + (fix.location ? ' at ' : ' ') + position
   if (fix.moving && !fix.engaged) result += ' → ' + destination
@@ -36,21 +39,55 @@ function disposition(universe: Universe, fix: Fix, detailed = false) {
 /** A sighting describes one observer's sensor range, never an enemy fleet total. */
 function sighting(fix: Fix) {
   const count = fix.enemyFormations
-  if (!count) return 'No contacts detected'
+  if (!count) return fix.observed === 0 ? 'Opening disposition · no sensor report' : 'No contacts detected'
+  if (fix.unresolved) {
+    const wake = fix.wake ? ' · ' + fix.wake + ' drive wake' : ''
+    return 'Distant contacts near ' + fix.sectors.join(', ') + wake + ' · strength unknown'
+  }
   const number = !fix.precise && count === 2 ? '2+' : String(count)
   const contacts = number + (count === 1 ? ' formation' : ' formations')
   const ships = fix.estimatedEnemyShips ? ' (~' + fix.estimatedEnemyShips + ' ships)' : ''
   const fleet = fix.factions.join(', ') || 'Unidentified'
-  return fleet + ' · ' + contacts + ships + ' near ' + fix.sectors.join(', ')
+  const range = fix.closeContact ? ' · close contact' : ''
+  return fleet + ' · ' + contacts + ships + ' near ' + fix.sectors.join(', ') + range
+}
+
+/** Keep a fleeting close pass distinguishable from current sensor readings. */
+function previousSighting(contact: NonNullable<Fix['earlierContact']>) {
+  return 'Earlier H+' + contact.observed + ' · ~' + contact.ships + ' ships near ' + contact.sectors.join(', ')
+}
+
+/** Name the task recorded on this particular return, even when fighting has halted the march. */
+function mission(fix: Fix) {
+  const { type, destination, forced } = fix.course
+  if (type === 'reconnoiter') return 'Scout ' + destination
+  if (type === 'withdraw') return 'Withdraw to ' + destination
+  if (fix.location === destination) return 'Hold ' + destination
+  return (forced ? 'Force march to ' : 'Deploy at ') + destination
 }
 
 /** Keep the signed report and its dated return together, even after a newer fix arrives. */
 export function fieldReport(universe: Universe, name: string, fix: Fix) {
+  const unit = fix.unit ?? (fix.precise ? 'Scout patrol' : 'Field command')
   const lines = [
-    name + ' · H+' + fix.observed + ' · ' + disposition(universe, fix, true),
+    name + ' · ' + unit + ' · Mission   ' + mission(fix),
+    'H+' + fix.observed + ' · ' + disposition(universe, fix, true) + (fix.engaged ? '' : ' · not engaged'),
     fix.ships + ' ships · cohesion ' + Math.round(fix.cohesion) + '% · supply ' + fix.supply + '/48',
-    name + (fix.engaged ? ' engaged' : ' not engaged') + ' · ' + sighting(fix),
+    sighting(fix),
   ]
+  if (fix.earlierContact) lines.push(previousSighting(fix.earlierContact))
+  if (fix.evidence) lines.push(recordLine(fix.evidence))
+  if (fix.battle) {
+    const { since, pressure, lost, witnessed } = fix.battle
+    const state = fix.engaged ? 'Pinned · ' + pressure : 'Last battle · ' + pressure
+    lines.push(state + ' · since H+' + since, lost + ' ships lost · ' + witnessed + ' enemy losses witnessed')
+  }
+  const tracks = new Map<string, number>()
+  for (const track of fix.tracks ?? []) {
+    const label = track.sector + ' · ~' + track.ships + ' ships · ' + track.bearing + (track.firing ? ' · firing' : '')
+    tracks.set(label, (tracks.get(label) ?? 0) + 1)
+  }
+  for (const [label, count] of tracks) lines.push('  ' + (count > 1 ? count + ' × ' : '') + label)
   if (fix.fightingNearby.length) lines.push('Friendly forces seen fighting · ' + fix.fightingNearby.join(', '))
   return lines.join('\n')
 }
@@ -79,9 +116,14 @@ export function strengthTable(view: Briefing, width: number) {
 
 /** Keep overlapping estimates separate and attribute each sighting to its observer. */
 export function sightings(view: Briefing, scoutsOnly = false) {
-  return Object.entries(view.latest).filter(([, fix]) => fix.enemyFormations && (!scoutsOnly || fix.precise))
+  return Object.entries(view.latest).filter(([, fix]) => !scoutsOnly || fix.precise)
     .sort(([, a], [, b]) => b.observed - a.observed)
-    .map(([name, fix]) => name + ' H+' + fix.observed + ' · ' + sighting(fix))
+    .flatMap(([name, fix]) => {
+      const lines = []
+      if (fix.enemyFormations) lines.push(name + ' H+' + fix.observed + ' · ' + sighting(fix))
+      if (fix.earlierContact) lines.push(name + ' · ' + previousSighting(fix.earlierContact))
+      return lines
+    })
 }
 
 /** Center a port along a continuous stretch of corridor. */
@@ -90,40 +132,53 @@ function onRoute(label: string, width: number) {
   return '─'.repeat(left) + label + '─'.repeat(width - label.length - left)
 }
 
-/** Draw alternating junctions and pairs of parallel routes from the chart coordinates. */
+/** Draw two parallel roads between junctions. Older charts rejoin after a single pair of ports. */
 function routeDiagram(universe: Universe, labels: Record<string, string>, compact: boolean) {
   const { locations, corridors } = universe
   const columns = new Map<number, string[]>()
   const names = Object.keys(locations).sort((a, b) => locations[a]!.x - locations[b]!.x || locations[a]!.y - locations[b]!.y)
   for (const name of names) {
     const x = locations[name]!.x
-    columns.set(x, [...(columns.get(x) ?? []), name])
+    if (!columns.has(x)) columns.set(x, [])
+    columns.get(x)!.push(name)
   }
   const lanes = [...columns.values()]
-  if (lanes.length % 2 === 0 || corridors.length !== (lanes.length - 1) * 2) return
   const rows = ['', '', '']
-  for (const [i, lane] of lanes.entries()) {
-    if (lane.length !== 1 + i % 2) return
-    const first = labels[lane[0]!]!
+  let edges = 0
+  const gap = compact ? '─' : '───'
+  for (let i = 0; i < lanes.length; i++) {
+    const lane = lanes[i]!
     if (lane.length === 1) {
-      const text = compact ? first : (i ? '─ ' : '') + first + (i < lanes.length - 1 ? ' ─' : '')
+      if (i && lanes[i - 1]!.length === 1) return
+      const text = (i && !compact ? '─ ' : '') + labels[lane[0]!]! + (i < lanes.length - 1 && !compact ? ' ─' : '')
       rows[0] += ' '.repeat(text.length)
       rows[1] += text
       rows[2] += ' '.repeat(text.length)
       continue
     }
-    // Do not draw a connection merely because two ports are adjacent on the page.
-    for (const port of lane) {
-      for (const junction of [lanes[i - 1]![0]!, lanes[i + 1]![0]!]) {
-        if (!corridors.some(pair => pair.includes(port) && pair.includes(junction))) return
+    if (lane.length !== 2 || !i || i === lanes.length - 1) return
+    const split = lanes[i - 1]!.length === 1
+    const join = lanes[i + 1]!.length === 1
+    // Check each drawn edge. An unfamiliar topology falls back to the corridor list.
+    for (const [side, port] of lane.entries()) {
+      const previous = lanes[i - 1]![split ? 0 : side]!
+      const neighbours = join ? [previous, lanes[i + 1]![0]!] : [previous]
+      for (const other of neighbours) {
+        if (!corridors.some(pair => pair.includes(port) && pair.includes(other))) return
+        edges++
       }
     }
-    const second = labels[lane[1]!]!
-    const width = Math.max(first.length, second.length) + (compact ? 2 : 4)
-    rows[0] += '╭' + onRoute(' ' + first + ' ', width) + '╮'
-    rows[1] += '┤' + ' '.repeat(width) + '├'
-    rows[2] += '╰' + onRoute(' ' + second + ' ', width) + '╯'
+    const pad = compact ? '' : ' '
+    const north = pad + labels[lane[0]!]! + pad
+    const south = pad + labels[lane[1]!]! + pad
+    const width = Math.max(north.length, south.length)
+    const line = split ? '─' : gap
+    const end = join ? '─' : ''
+    rows[0] += (split ? '╭' : '') + line + onRoute(north, width) + end + (join ? '╮' : '')
+    rows[1] += (split ? '┤' : '') + ' '.repeat(line.length + width + end.length) + (join ? '├' : '')
+    rows[2] += (split ? '╰' : '') + line + onRoute(south, width) + end + (join ? '╯' : '')
   }
+  if (edges !== corridors.length) return
   return rows.map(row => row.trimEnd())
 }
 
@@ -155,18 +210,32 @@ export function renderMap(view: Briefing, width: number) {
   const positions = Object.keys(view.latest).length
     ? Object.entries(view.latest).map(([name, fix]) => fieldReport(view.universe, name, fix)).join('\n\n')
     : 'No positions reported yet.'
-  return renderDiagram(view, width) + '\n\n' + positions
+  const times = view.marches.map(march =>
+    march.target + ' · courier H+' + march.letterArrives + ' · ships H+' + march.ordinaryArrival + ' · forced H+' + march.forcedArrival)
+  if (times.length) times.unshift('Arrivals from ' + view.depot + ' if ordered now · clear routes')
+  if (view.marches.length === 2) {
+    const a = view.marches[0]!.target
+    const b = view.marches[1]!.target
+    const start = view.universe.locations[a]!
+    const legs = planRoute(view.universe, start, b, false)
+    times.push(a + ' ↔ ' + b + ' · ' + duration(estimateHours(view.universe, start, legs, false)) + ' by ship, plus orders')
+  }
+  times.push('Type route <officer> <port> to compare times.')
+  return [renderDiagram(view, width), times.join('\n'), positions].join('\n\n')
 }
 
 /** Estimate a march using the last reported position available to the player. */
 export function renderRoute(view: Briefing, callsign: string, target: string, direct: boolean, forced: boolean) {
   const report = view.latest[callsign]
   if (!report) throw new Error('No position report yet.')
-  const { start, legs, delay, march, arrival } = estimateOrder(view, callsign, target, direct, forced)
+  const { start, legs, delivered, reviewed, march, arrival } = estimateOrder(view, callsign, target, direct, forced)
   const path = [describePosition(view.universe, start), ...legs.map(leg => leg.destination)]
   const lines = [
     'Estimated route · ' + path.join(' → '),
-    `  Courier and review ${duration(delay)} + march ${duration(march)} = ${duration(arrival - view.hour)} from now.`,
+    `  Courier to ${callsign}  ${duration(delivered - view.hour)} · delivered H+${delivered}`,
+    `  Order reviewed H+${reviewed} · march ${duration(march)} · arrival H+${arrival}`,
+    '  Couriers fly straight at 4× corridor speed. Ships must receive orders first.',
+    ...(report.broken ? ['  Broken formation. No new march until recovery at depot.'] : []),
     report.observed === view.hour ? '  Assumes a clear route.' : `  Based on a report ${duration(view.hour - report.observed)} old. Fighting can delay arrival.`,
   ]
   return lines.join('\n')

@@ -1,10 +1,10 @@
 /** The aide works from the same sealed correspondence and known chart as the human. */
 import { z } from 'zod'
-import { deliveryHour } from '../engine/communication.js'
+import { courier, relief } from './timing.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import { nearestSector } from '../engine/world.js'
 import type { Models } from '../model.js'
-import { assessment, colleagues, escalation, perspective, player, prompt, type Campaign, type Letter } from './common.js'
+import { assessment, colleagues, escalation, perspective, player, prompt, type Campaign, type DraftSource, type Letter } from './common.js'
 import { artifacts, dispositions, fileMail, send } from './mail.js'
 import { openingMail } from './runtime.js'
 import { escalate } from './system.js'
@@ -48,7 +48,18 @@ function letterNotes(letter: Letter) {
 /** Project only opened attachments, even if newer reports are waiting on the desk. */
 export function playerBriefing(game: Campaign) {
   const general = player(game)
+  const { universe, hour } = game.world
+  const chart = artifacts(general.history, general.fleet, game.openingChart)
+  const front = Object.values(chart.latest).filter(fix => fix.engaged).sort((a, b) => b.observed - a.observed)[0]
+  // Keep both roads on the chart even after an officer withdraws or changes course.
+  const objectives = new Set(Object.values(game.openingChart)
+    .filter(fix => fix.course.type === 'deploy' && fix.course.destination !== general.home)
+    .map(fix => fix.course.destination))
+  const focus = game.assessment?.focus
+  const target = focus && Object.hasOwn(universe.locations, focus) ? focus : front && nearestSector(universe, front.position)
   return {
+    marches: [...objectives].map(port => relief(universe, general.home, hour, port)),
+    relief: target && target !== general.home ? relief(universe, general.home, hour, target) : undefined,
     name: game.name,
     general: game.player,
     fleet: general.fleet,
@@ -56,16 +67,20 @@ export function playerBriefing(game: Campaign) {
     hour: game.world.hour,
     depot: general.home,
     universe: game.world.universe,
-    ...artifacts(general.history, general.fleet, game.openingChart),
+    ...chart,
+    scouts: Object.keys(chart.latest).filter(name =>
+      game.openingChart[name]?.precise || chart.latest[name]!.course.type === 'reconnoiter'),
     history: general.history,
     unread: general.inbox.length,
     sent: game.sent,
+    drafts: game.drafts ?? [],
     couriers: game.couriers - general.pending.length,
     contacts: colleagues(game, general).filter(actor => actor.role !== 'aide').map(actor => ({
       name: actor.person.name,
       role: actor.role,
       waiting: general.pending.some(order => order.to === actor.person.name),
     })),
+    meeting: game.meeting,
     assessment: game.assessment,
     previousNotes: game.notes,
     conversation: game.conversation,
@@ -95,13 +110,15 @@ export function earlierFighting(view: Briefing, index: number) {
 /** Estimate reinforcement times using only a reported fix and the public routes. */
 export function estimateOrder(view: Briefing, name: string, target: string, direct = false, forced = false) {
   const start = view.latest[name]!.position
-  const arrives = deliveryHour(view.hour, view.universe.locations[view.depot]!, start)
-  const delay = Math.floor(arrives * 2) / 2 + 0.5 - view.hour
+  const { delivered, reviewed } = courier(view.hour, view.universe.locations[view.depot]!, start)
+  const delay = reviewed - view.hour
   const legs = planRoute(view.universe, start, target, direct)
   const march = estimateHours(view.universe, start, legs, forced)
   return {
     start,
     legs,
+    delivered,
+    reviewed,
     delay,
     march,
     arrival: view.hour + delay + march,
@@ -127,17 +144,21 @@ function aideBrief(game: Campaign, letter?: Letter, question?: string) {
     current: earlier.at(-1)?.assessment ?? view.assessment,
     letter: letter && original(letter),
     question,
+    timings: question ? Object.keys(view.universe.locations).map(target => relief(view.universe, view.depot, view.hour, target)) : undefined,
     previousNotes: !letter && !question ? view.previousNotes : undefined,
     reminders: view.reminders,
     pinned: view.pinned,
     artifacts: letter && !question ? artifacts([...view.history, ...earlier, letter], aide.fleet, game.openingChart) : {
       latest: view.latest,
       ports: view.ports,
+      dossier: view.dossier,
+      evidence: view.evidence,
     },
     contacts: view.contacts,
     opened: consult ? view.history.map(original) : undefined,
     pending: view.pending,
     sent: consult ? view.sent : view.sent.slice(-4),
+    meeting: consult ? view.meeting : undefined,
     conversation: consult ? game.conversation : undefined,
   }
   return {
@@ -210,7 +231,60 @@ export async function askAide(game: Campaign, question: string, index: number, m
   return result.text
 }
 
+const proposals = z.object({
+  reply: z.string(),
+  letters: z.array(z.object({
+    to: z.string().trim().min(1),
+    body: z.string().trim().min(1),
+  })),
+})
+
+/** Turn private dictation into unsigned drafts using only the general's opened papers. */
+export async function dictate(game: Campaign, text: string, source: DraftSource, models: Models) {
+  const { state } = aideBrief(game, undefined, text)
+  const result = await models.generate('character', prompt(game.prompts, 'dictation'), {
+    ...state,
+    occasion: 'Take dictation from the general.',
+    currentDocument: source.type === 'letter' ? state.opened?.[source.index] : source,
+    dictation: text,
+  }, proposals)
+  const recipients = new Set(state.contacts.map(contact => contact.name))
+  for (const letter of result.letters) {
+    if (!recipients.delete(letter.to)) throw new Error('Unknown or repeated recipient. Please specify each officer by name.')
+  }
+  const drafts = game.drafts ??= []
+  for (const letter of result.letters) drafts.push({
+    ...letter,
+    source,
+    written: game.world.hour,
+  })
+  return {
+    reply: result.reply,
+    count: result.letters.length,
+  }
+}
+
 /** Send exactly the words the player signed. */
 export function sign(game: Campaign, to: string, body: string) {
   send(game, player(game), to, body)
+}
+
+/** Check the whole batch first. A courier carries all passages for one officer in draft order. */
+export function signAll(game: Campaign) {
+  const view = playerBriefing(game)
+  const letters = new Map<string, string[]>()
+  for (const draft of view.drafts) {
+    const contact = view.contacts.find(person => person.name === draft.to)
+    if (!contact || !draft.body.trim()) throw new Error('Check the recipient and text of each draft.')
+    if (contact.waiting) throw new Error('Awaiting a reply from ' + draft.to + '. Nothing sent. You can send others individually.')
+    const passages = letters.get(draft.to) ?? []
+    passages.push(draft.body)
+    letters.set(draft.to, passages)
+  }
+  if (letters.size > view.couriers) {
+    throw new Error('Need ' + letters.size + ' couriers. Nothing sent. Choose individual letters or read replies.')
+  }
+  for (const [to, passages] of letters) sign(game, to, passages.join('\n\n'))
+  game.drafts = []
+  return [...letters.keys()]
 }
