@@ -4,6 +4,7 @@ import type { Models } from '../model.js'
 import { colleagues, player, prompt, type Actor, type Campaign } from './common.js'
 import { specialists, type Meeting } from './records.js'
 import { playerBriefing } from './human.js'
+import { briefingFacts, correspondence, perspective } from './knowledge.js'
 import { relief } from './timing.js'
 
 const opinion = z.object({
@@ -21,24 +22,22 @@ export async function meetAdvisors(
 ) {
   const view = playerBriefing(game)
   const staff = colleagues(game, player(game))
+  const facts = briefingFacts(view)
+  const orders = view.history.filter(letter => game.actors[letter.from]?.role === 'admiral')
   const evidence = {
     hour: view.hour,
     question,
     general: view.general,
     mission: view.assessment?.mission,
-    orders: view.history.filter(letter => game.actors[letter.from]?.role === 'admiral'),
-    recent: view.history.slice(-8),
+    artifacts: facts,
+    orders: orders.map(correspondence),
+    recent: view.history.slice(-8).filter(letter => !orders.includes(letter)).map(correspondence),
     sent: view.sent.slice(-6),
     pending: view.pending,
     couriers: view.couriers,
-    latest: view.latest,
-    ports: view.ports,
-    dossier: view.dossier,
-    evidence: view.evidence,
-    inquiry: view.assessment?.inquiry,
-    chart: view.universe,
     timings: Object.keys(view.universe.locations).map(target => relief(view.universe, view.depot, view.hour, target)),
     previousMeeting: followUp ? view.meeting : undefined,
+    followUp,
   }
 
   const meeting: Meeting = {
@@ -51,10 +50,8 @@ export async function meetAdvisors(
     const actor = staff.find(member => member.role === role)
     if (!actor) throw new Error('Missing council member ' + role)
     const answer = await models.generate('character', prompt(game.prompts, role, 'council'), {
+      ...perspective(game, actor),
       ...evidence,
-      person: actor.person,
-      memory: actor.memory,
-      circumstances: actor.circumstances,
       discussion: [...meeting.opinions],
     }, opinion)
     memories.set(actor, answer.memory)

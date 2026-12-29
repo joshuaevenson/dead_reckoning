@@ -5,7 +5,8 @@ import type { Transfer } from '../engine/territory.js'
 import { observeFormation } from '../engine/visibility.js'
 import type { Models } from '../model.js'
 import { colleagues, prompt, type Actor, type Campaign, type Officer } from './common.js'
-import type { Evidence, Fix, Letter } from './records.js'
+import type { Fix, Letter } from './records.js'
+import { papersFor } from './knowledge.js'
 import { applyEffect } from './system.js'
 
 export const letterBody = z.object({ body: z.string() })
@@ -26,44 +27,6 @@ export function dispositions(game: Campaign, general: Actor) {
   return Object.fromEntries(officers.map(actor => [actor.person.name, fix(game, actor, true)]))
 }
 
-/** Plot each artifact by observation time. A delayed chart cannot displace a newer field fix. */
-export function artifacts(letters: Letter[], fleet: string, opening: Record<string, Fix> = {}) {
-  const latest = { ...opening }
-  let intelligence: Extract<Letter, { type: 'intelligence' }> | undefined
-  const evidence = new Map<string, Evidence>()
-  /** Keep the latest dated reading from each source, even after the patrol leaves. */
-  function file(record: Evidence) {
-    const key = record.port + '/' + record.source
-    if ((evidence.get(key)?.observed ?? -Infinity) < record.observed) evidence.set(key, record)
-  }
-  const ports: Record<string, { written: number, ours: boolean }> = {}
-  for (const letter of letters) {
-    if (letter.type === 'intelligence') {
-      intelligence = letter
-      for (const record of letter.records) file(record)
-    }
-    if (letter.type === 'port' && (ports[letter.port]?.written ?? -1) <= letter.written) {
-      ports[letter.port] = {
-        written: letter.written,
-        ours: letter.owner === fleet,
-      }
-    }
-    if (letter.type === 'report' || letter.type === 'chart') {
-      const fixes = letter.type === 'chart' ? letter.chart : { [letter.from]: letter.fix }
-      for (const [name, report] of Object.entries(fixes)) {
-        if (report.evidence) file(report.evidence)
-        if (!latest[name] || latest[name].observed < report.observed) latest[name] = report
-      }
-    }
-  }
-  return {
-    latest,
-    ports,
-    dossier: intelligence?.dossier,
-    evidence: [...evidence.values()].sort((a, b) => b.observed - a.observed),
-  }
-}
-
 /** Field posts enclose local readings. A chart exchange carries only fixes known at dispatch. */
 function enclosure(game: Campaign, sender: Actor, recipient: Actor) {
   if (sender.role === 'officer') return {
@@ -71,10 +34,10 @@ function enclosure(game: Campaign, sender: Actor, recipient: Actor) {
     fix: fix(game, sender),
   }
   if (sender.role === 'chart' || recipient.role === 'chart') {
-    const mail = sender.role === 'chart' ? [...sender.history, ...sender.inbox] : sender.history
+    const reviewing = sender.role === 'chart' ? sender.inbox : []
     return {
       type: 'chart' as const,
-      chart: artifacts(mail, sender.fleet, game.openingChart).latest,
+      chart: papersFor(game, sender, reviewing).latest,
     }
   }
   return { type: 'letter' as const }
@@ -120,10 +83,11 @@ export function send(game: Campaign, sender: Actor, to: string, body: string) {
   if (sender.role === 'human') game.sent.push(order)
 }
 
-/** Send an officer’s note by messenger without requisitioning a general’s courier. */
-export function liaise(game: Campaign, sender: Officer, to: string, body: string) {
+/** Peer messengers carry the same dated return without committing the headquarters courier. */
+export function liaise(game: Campaign, sender: Officer, to: string, body: string, observation: Fix) {
   sender.liaisonCourierBack = post(game, {
-    type: 'letter',
+    type: 'report',
+    fix: observation,
     from: sender.person.name,
     to,
     written: game.world.hour,

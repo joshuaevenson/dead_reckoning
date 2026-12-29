@@ -50,7 +50,7 @@ A record marked H-6 was compiled six hours before the campaign opened. A port of
 
 New Ceres campaigns request two light patrols per fleet. Existing campaigns keep their original officers. Press **W** and choose a scout. Try “Watch the Rhea approach. Warn Moreau if a column heads west. Stay in contact until relieved.” Scouts can extend patrols along adjacent corridors under standing orders. Their returns distinguish estimated ship counts by sector, heading and visible firing. An enemy heading west could turn again before the letter reaches you.
 
-Try “Reach Rhea, check the tanker berths and ask for the port books. Warn Moreau if you find signs of a second column.” A patrol investigating its assigned port can read local tanker records, and a civilian official may release additional information. The inspection travels with the next field return. A close sighting made while the courier is away keeps its original date.
+Try “Reach Rhea, check the tanker berths and ask for the port books. Warn Moreau if you find signs of a second column.” A patrol investigating its assigned port can read local tanker records, and a civilian official may release additional information. The inspection travels with the next field return. A close sighting made while the courier is away keeps its original date. A later position report can put the patrol at a different port while **I** still shows its last ship estimate for the earlier sector. Forwarding the same sighting on a chart adds no second witness.
 
 During mobilization, stations issue fuel and record tanker runs of up to twelve ship loads. A commander may load light to reduce the signature at the cost of endurance. Officers at a port can also receive orders to dump station fuel or send their ships through the berths again. Both demonstrations cost four hours of the formation’s supplies. They change the physical evidence. Whether anyone sees it or draws the intended conclusion depends on their own reconnaissance.
 
@@ -78,15 +78,23 @@ Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `lo
 
 ## What happens between visits
 
-The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing and asking the aide wait for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch and the updated assessment in the background before it counts as unread. Opening it reveals both together and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
+The desk opens on the last complete turn. While the campaign catches up, you can read mail, consult the chart and draft orders. Signing becomes available when the turn finishes. Asking the aide waits for the current turn. The campaign clock runs independently of keyboard input. Your aide prepares each dispatch and the updated assessment in the background before it counts as unread. Opening it reveals both together and releases any returning courier. Browsing, reading and rereading make no model calls. Quitting saves the last complete turn. Unfinished deliveries and interrupted time advances resume on the next visit. Interrupted model requests may be billed again.
 
 The engine advances in 15-minute steps. A courier takes at least one step. An officer checks mail every half hour and a rival general every four hours. Mail reaching a desk exactly on a review boundary waits for the following review.
 
-Each field officer has one courier for headquarters and one for neighboring officers. Each is away for a round trip measured at dispatch. Replies to your orders ride back on your courier. While the report courier is away, officers keep observing and making decisions. On its return they compare the latest observation with the last dispatch.
+Each field officer has one courier for headquarters and one for neighboring officers. Both carry the sender’s dated field return. A warning to a neighbor reaches only that officer. Each is away for a round trip measured at dispatch. Replies to your orders ride back on your courier. While the report courier is away, officers keep observing and making decisions. On its return they compare the latest observation with the last dispatch.
 
 Scouts report contact gained or lost, changes in strength or heading, fighting, and completed sweeps of clear ports. Ordinary travel, closer range and the passage of four hours alone do not warrant a scout report. Two scouts may independently confirm the same contact. Engaged formations still try to report after four hours. The map retains each formation's last known position until you open newer information.
 
 Scouts see farther and avoid battle. Deployed formations fight on contact, lose cohesion faster when outnumbered and can take ports. Forced marches consume extra stores and cohesion. A fleet must control its home depot to resupply there. Ground stays lost until retaken. Travel estimates use reported positions, so a change of course or a fight can invalidate them.
+
+## How the campaign remembers
+
+One JSON file holds the physical world, each post’s papers and private memory, and the couriers in flight. Zod schemas in `src/engine/world.ts`, `src/engine/visibility.ts`, `src/actors/records.ts` and `src/actors/common.ts` define the saved data and its TypeScript types.
+
+`src/actors/knowledge.ts` builds each briefing from the papers available at that post. The original letters preserve the observation, writing and arrival times. Newly reviewed mail records when it was read. The most recent position, ship estimate and each port measurement update independently by observation time. A report about traffic alone leaves the last dated fuel reading intact.
+
+Luna receives a YAML brief. The aide can prepare an arriving letter privately. The council and direct consultations use the papers the general has opened. Advisors keep their own memories, and the meeting records only what they say aloud.
 
 ## Where the decisions live
 

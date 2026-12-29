@@ -115,14 +115,16 @@ export function strengthTable(view: Briefing, width: number) {
 
 /** Keep overlapping estimates separate and attribute each sighting to its observer. */
 export function sightings(view: Briefing, scoutsOnly = false) {
-  return Object.entries(view.latest).filter(([, fix]) => !scoutsOnly || fix.precise)
+  const active = Object.entries(view.latest)
+    .filter(([, fix]) => fix.enemyFormations && (!scoutsOnly || fix.precise))
     .sort(([, a], [, b]) => b.observed - a.observed)
-    .flatMap(([name, fix]) => {
-      const lines = []
-      if (fix.enemyFormations) lines.push(name + ' H+' + fix.observed + ' · ' + sighting(fix))
-      if (fix.earlierContact) lines.push(name + ' · ' + previousSighting(fix.earlierContact))
-      return lines
-    })
+    .map(([name, fix]) => name + ' H+' + fix.observed + ' · ' + sighting(fix))
+  for (const estimate of view.estimates) {
+    if (view.latest[estimate.observer]?.observed !== estimate.observed) {
+      active.push(estimate.observer + ' · ' + previousSighting(estimate))
+    }
+  }
+  return active
 }
 
 /** Center a port along a continuous stretch of corridor. */

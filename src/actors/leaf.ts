@@ -2,7 +2,8 @@
 import { z } from 'zod'
 import type { Command } from '../engine/world.js'
 import type { Models } from '../model.js'
-import { escalation, mission, prompt, type Campaign, type Officer, type perspective } from './common.js'
+import { escalation, mission, prompt, type Campaign, type Officer } from './common.js'
+import type { reviewPapers } from './knowledge.js'
 import type { Fix } from './records.js'
 import { letterBody } from './mail.js'
 
@@ -32,7 +33,7 @@ export type LeafAction =
   | { type: 'course', command: Command }
   | { type: 'demonstration', action: 'drain' | 'circuit' }
   | { type: 'report', body: string, fix: Fix }
-  | { type: 'liaison', to: string, body: string }
+  | { type: 'liaison', to: string, body: string, fix: Fix }
   | { type: 'escalate', request: NonNullable<z.infer<typeof escalation>> }
 
 /** Keep conditions in the officer's plan. The engine receives only the chosen physical course. */
@@ -84,7 +85,7 @@ function reportDue(observation: Fix, last?: Fix) {
 /** Read new orders once and let local decisions continue between letters. */
 export async function leafActor(
   officer: Officer,
-  view: ReturnType<typeof perspective>,
+  view: ReturnType<typeof reviewPapers>,
   observation: Fix,
   headquarters: string,
   peers: string[],
@@ -115,7 +116,6 @@ export async function leafActor(
       headquarters,
       peers,
       occasion: 'Read incoming correspondence. Acknowledge orders to HQ. A peer letter is information, not an order. Describe intent conditionally pending local execution.',
-      incoming: officer.inbox,
       lastReport: officer.lastReport,
       observation,
       plan: officer.plan,
@@ -152,6 +152,8 @@ export async function leafActor(
     memory: officer.memory,
     circumstances: officer.circumstances,
     recentActions: officer.log,
+    incoming: view.incoming,
+    artifacts: view.artifacts,
     observation,
     lastReport: officer.lastReport,
     home: officer.home,
@@ -228,6 +230,7 @@ export async function leafActor(
     type: 'liaison',
     to: note.to,
     body: note.body,
+    fix: record,
   })
   return actions
 }

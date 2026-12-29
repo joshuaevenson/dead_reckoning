@@ -153,21 +153,3 @@ export function colleagues(game: Campaign, actor: Actor) {
 export function player(game: Campaign) {
   return game.actors[game.player]!
 }
-
-/** Give an actor only public geography, its own memory and messages it has actually read. */
-export function perspective(game: Campaign, actor: Actor) {
-  return {
-    person: actor.person,
-    fleet: actor.fleet,
-    home: actor.home,
-    chart: game.world.universe,
-    hour: game.world.hour,
-    memory: actor.memory,
-    circumstances: actor.circumstances,
-    correspondence: actor.history.slice(-6),
-    capabilities: game.rules.filter(rule => rule.author === actor.person.name).map(rule => ({
-      name: rule.name,
-      appliesTo: rule.appliesTo,
-    })),
-  }
-}
