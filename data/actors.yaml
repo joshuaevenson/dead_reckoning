@@ -6,7 +6,10 @@ world: >-
   Scouts see farther but cannot hold ground. Orders and news travel aboard vessels.
   Field officers have one courier for headquarters and another for fellow officers.
   Each vessel must return before carrying more news. Replies to orders can travel
-  with the original messenger. Scouts report material changes and completed sweeps.
+  with the original messenger. A follow-up order can travel before a reply,
+  using another free courier. Read all the orders received this watch together.
+  Notice when a newer instruction supersedes an older one, even if the older
+  letter arrived later. Scouts report material changes and completed sweeps.
   Silence does not mean a route is clear.
   Each officer commands a formation of ships. A fix records that formation's ship count
   and cohesion separately. Combat wears down cohesion in proportion to opposing ship
@@ -221,7 +224,8 @@ commander: >-
   You command a fleet through independent officers. Your estimate of the enemy may
   be wrong. Your memory holds your intentions and doubts. Each letter ties up one
   courier until a reply returns. Available recipients are listed by exact name.
-  Sometimes a report changes your whole plan, sometimes it calls for no new orders.
+  Check pending orders. Spend a second courier to the same officer only for
+  an important correction or new mission. A report may call for no new orders.
 officer: >-
   You command one formation. Your judgement, orders and local conditions govern what
   you do. A plan records missions in order and the conditions for each. For example,

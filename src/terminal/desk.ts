@@ -126,13 +126,18 @@ export class Desk {
     const composing = this.composing
     let title = 'Your desk · General ' + view.general + ' · ' + view.name
     const mail = view.unread ? view.unread + ' unread' : this.preparing ? 'Preparing dispatches…' : 'All letters read'
-    let content = mail + '    ·    ' + view.couriers + ' couriers available'
+    const couriers = view.couriers + (view.couriers === 1 ? ' courier' : ' couriers')
+    const capacity = view.couriers + '/' + (view.couriers + view.pending.length) + ' couriers free'
+    const away = view.pending.length ? 'Away to ' + view.pending.map(order => order.to + ' H+' + order.written).join(', ') : ''
+    const blocked = !view.couriers ? 'All couriers away. Open replies to free them.'
+      : this.advancing ? 'Sign when the turn finishes.' : ''
+    let content = mail + '    ·    ' + couriers + ' available'
     const write = view.drafts.length ? 'Write (' + view.drafts.length + ')' : 'Write'
     let keys = '[1] Communications   [2] ' + write + '   [3] Ask aide   [6] Meet advisors\n[M] Map    [4] Advance 4h    [5] ' +
       (session.paused ? 'Resume' : 'Pause') + '    [0] Save & quit    [help] More'
     if (width < 55) {
       title = 'Your desk · General ' + view.general
-      content = mail + ' · ' + view.couriers + ' couriers'
+      content = mail + ' · ' + couriers
       keys = '[1] Mail   [2] ' + write + '   [3] Ask aide   [6] Meet advisors\n[M] Map    [4] +4h    [5] ' +
         (session.paused ? 'Resume' : 'Pause') + '    [0] Quit    [help] More'
     }
@@ -155,33 +160,42 @@ export class Desk {
       keys = (this.index + 1 === total ? '[Enter] Home' : '[Enter] Next') +
         '    [P] Prev    [M] Map    [W] ' + write + '    [A] Ask aide    [H] Home'
     } else if (this.page === 'drafts') {
-      title = 'Writing · ' + view.drafts.length + ' pending · ' + view.couriers + ' couriers available'
-      content = view.drafts.map((draft, index) => {
+      title = 'Writing · ' + capacity + ' · ' + view.drafts.length + ' pending'
+      const needed = new Set(view.drafts.map(draft => draft.to)).size
+      const drafts = view.drafts.map((draft, index) => {
         const waiting = view.pending.some(order => order.to === draft.to)
         return '[' + (index + 1) + '] ' + draft.to + ' · H+' + draft.written +
-          (waiting ? ' · awaiting reply' : '') + '\n' + draft.body
+          (waiting ? ' · follow-up' : '') + '\n' + draft.body
       }).join('\n\n') || 'No unsigned letters.'
-      keys = (view.drafts.length ? 'Number to review   [S] Sign & send all   ' : '') + '[C] Compose new   [H] Home'
+      const shortage = needed > view.couriers && view.couriers > 0
+        ? 'Sending all needs ' + needed + ' couriers. Choose which letter goes first.' : ''
+      const status = [shortage, blocked, away].filter(Boolean).join('\n')
+      content = [status, drafts].filter(Boolean).join('\n\n')
+      keys = (view.drafts.length ? 'Number to review   ' : '') +
+        (blocked || shortage || !needed ? '' : '[S] Sign & send all   ') + '[C] Compose new   [H] Home'
     } else if (this.page === 'choose') {
-      title = 'Choose a recipient'
-      content = view.contacts.map((contact, i) => {
+      title = 'Choose a recipient · ' + capacity
+      const contacts = view.contacts.map((contact, i) => {
         const role = view.scouts.includes(contact.name) ? 'Scout · give a route to watch' : titles[contact.role]
         const unit = view.latest[contact.name]?.unit ?? role
         return '[' + (i + 1) + '] ' + contact.name.padEnd(15) + unit + (contact.waiting ? ' · awaiting reply' : '')
       }).join('\n')
+      content = [blocked, away, contacts].filter(Boolean).join('\n')
       keys = 'Choose a number    [H] Home'
     } else if (this.page === 'write' || this.page === 'sign') {
-      title = (this.page === 'write' ? 'Draft' : 'Review letter') + ' to ' + this.recipient
+      title = (this.page === 'write' ? 'Draft' : 'Review letter') + ' to ' + this.recipient + ' · ' + capacity
       const report = view.latest[this.recipient]
       const location = report?.position ?? view.universe.locations[view.depot]!
       const timing = courier(view.hour, view.universe.locations[view.depot]!, location)
       const estimate = report
         ? `Courier ~${duration(timing.delivered - view.hour)} · review H+${timing.reviewed} · based on H+${report.observed}`
         : 'HQ delivery H+' + timing.delivered
-      content = [estimate, this.body].filter(Boolean).join('\n\n')
+      const pending = view.pending.filter(order => order.to === this.recipient).at(-1)
+      const prior = pending ? ' · prior letter H+' + pending.written : ''
+      content = [estimate + prior, this.body].filter(Boolean).join('\n\n')
       const exit = this.draftIndex < 0 ? '[H] Discard    [B] Save draft' : '[X] Discard    [B] Keep draft'
       keys = this.page === 'write' ? 'Write freely. Press Enter to review.    /cancel to return'
-        : '[1] Sign & send    [2] Add a line    [3] Rewrite    ' + exit
+        : (blocked ? blocked + '\n' : '[1] Sign & send    ') + '[2] Add a line    [3] Rewrite    ' + exit
     } else if (this.page === 'ask' || this.page === 'answer') {
       title = this.page === 'answer' ? 'Your aide    ·    Saved in consultations' : 'Your aide'
       content = this.page === 'answer' ? identify(view, this.answer) : 'Ask your aide' + (letter ? ' about the letter from ' + letter.from : '')
@@ -353,7 +367,10 @@ export class Desk {
       this.page = 'home'
       this.index = -1
     } else if (this.page === 'drafts' && key === 's' && view.drafts.length) {
-      await this.advancing
+      if (this.advancing || !view.couriers) {
+        this.notice = 'Nothing sent. Drafts kept.'
+        return
+      }
       const recipients = signAll(game)
       this.notice = 'Sent to ' + recipients.join(', ') + '.'
       this.page = 'home'
@@ -373,16 +390,21 @@ export class Desk {
       this.page = 'sign'
     } else if (this.page === 'choose') {
       const contact = view.contacts[Number(key) - 1]
-      if (!contact || contact.waiting) throw new Error('Choose an available recipient.')
+      if (!contact) throw new Error('Choose a recipient by number.')
       this.letterSheet = 0
       this.recipient = contact.name
       this.body = ''
       this.page = 'write'
     } else if (this.page === 'sign') {
       if (key === '1') {
-        await this.advancing
+        this.letterSheet = 0
+        // A turn replaces the packet list. Never block input or post to the outgoing snapshot.
+        if (this.advancing || !view.couriers) {
+          this.notice = 'Nothing sent. Press B to keep this draft.'
+          return
+        }
         sign(game, this.recipient, this.body)
-        this.notice = 'Courier dispatched to ' + this.recipient + '. Type sent to reread your letter.'
+        this.notice = 'Courier dispatched to ' + this.recipient + '.'
         this.sheet = 0
         if (this.draftIndex >= 0) view.drafts.splice(this.draftIndex, 1)
         this.page = this.draftIndex >= 0 && view.drafts.length ? 'drafts' : 'home'

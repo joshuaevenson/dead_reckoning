@@ -276,13 +276,13 @@ export function signAll(game: Campaign) {
   for (const draft of view.drafts) {
     const contact = view.contacts.find(person => person.name === draft.to)
     if (!contact || !draft.body.trim()) throw new Error('Check the recipient and text of each draft.')
-    if (contact.waiting) throw new Error('Awaiting a reply from ' + draft.to + '. Nothing sent. You can send others individually.')
     const passages = letters.get(draft.to) ?? []
     passages.push(draft.body)
     letters.set(draft.to, passages)
   }
   if (letters.size > view.couriers) {
-    throw new Error('Need ' + letters.size + ' couriers. Nothing sent. Choose individual letters or read replies.')
+    const next = view.couriers ? 'Choose one draft to send first.' : 'Open replies to release couriers.'
+    throw new Error('Need ' + letters.size + ' couriers. Nothing sent. ' + next)
   }
   for (const [to, passages] of letters) sign(game, to, passages.join('\n\n'))
   game.drafts = []

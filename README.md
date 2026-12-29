@@ -64,7 +64,7 @@ The council works from your opened correspondence, reported positions, sent orde
 
 From Home, a letter, an aide’s answer or a council meeting, press **D**. Type your plan and press Enter. For example, “Take the chief’s advice on Keller. Tell Voss to avoid a general engagement until Moreau arrives.” The aide uses one Luna call and files the proposed letters under **Write**. The count updates while you stay on the same page. You can continue reading and dictating. Your source document stays with each draft.
 
-Press **W** or **2** to open Write. With pending letters, **S** signs and sends them all. Letters for one officer travel together in draft order. If a recipient is awaiting a reply or you have too few couriers, the whole batch stays unsigned. Choose individual letters to prioritize them.
+Press **W** or **2** to open Write. Writing shows how many couriers are free and where the others went. **S** signs and sends all pending drafts together when enough couriers are free. Letters for one officer travel together in draft order. If you have too few couriers, choose which letter to send first. You can send a follow-up before the earlier reply arrives by committing another courier.
 
 Choose a draft number, then **2** to add a line, **3** to rewrite, **B** to keep it for later, **X** to discard, or **1** to sign and send that letter alone. **C** starts a new letter from the list. You can keep a handwritten letter with **B** too. Only signing uses a courier. Unsigned drafts survive a restart.
 
