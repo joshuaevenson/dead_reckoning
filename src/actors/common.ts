@@ -1,20 +1,20 @@
 /** Serializable actors and correspondence. Model clients and credentials never enter a game. */
 import { z } from 'zod'
-import type { authority, dossier, Evidence } from './intelligence.js'
-import type { Packet } from '../engine/communication.js'
-import type { Command, World } from '../engine/world.js'
-import type { Observation } from '../engine/visibility.js'
+import { command, world } from '../engine/world.js'
+import { assessment, dispatch, draft, evidence, fieldFix, letter, meeting, sighting, specialists } from './records.js'
 
 export const person = z.object({
   name: z.string(),
   personality: z.string(),
   knowledge: z.string(),
 })
-export const mission = z.object({
-  type: z.enum(['deploy', 'reconnoiter', 'withdraw']),
-  destination: z.string(),
-  forced: z.boolean(),
-  direct: z.boolean(),
+export const authority = z.object({
+  port: z.string(),
+  government: z.string(),
+  official: person,
+})
+
+export const mission = command.extend({
   condition: z.string(),
 })
 export const escalation = z.object({
@@ -68,133 +68,90 @@ export function prompt(text: Prompts, ...sections: (keyof Prompts)[]) {
 }
 
 export type Rule = z.infer<typeof mechanic>
-export const specialists = ['intelligence', 'chart', 'quartermaster', 'gunnery'] as const
-export type Advisor = typeof specialists[number] | 'chief'
-export type Role = 'human' | 'commander' | 'officer' | 'admiral' | 'aide' | Advisor
 
-export interface Meeting {
-  hour: number
-  question: string
-  opinions: {
-    role: Advisor
-    name: string
-    recommendation: string
-  }[]
-}
-
-interface Sighting {
-  observed: number
-  ships: number
-  sectors: string[]
-}
-
-export interface Fix extends Observation {
-  earlierContact?: Sighting
-  evidence?: Evidence
-  unit?: string
-  course: Command
-}
-
-export const assessment = z.object({
-  mission: z.string().max(80).nullable(),
-  focus: z.string().nullable(),
-  situation: z.string().max(150),
-  decision: z.string().max(90).nullable(),
-  inquiry: z.string().max(100).nullable(),
-  advice: z.array(z.object({
-    from: z.string(),
-    recommendation: z.string().max(80),
-  })).max(2),
+const post = z.object({
+  person,
+  fleet: z.string(),
+  home: z.string(),
+  inbox: z.array(letter),
+  history: z.array(letter),
+  memory: z.string(),
+  circumstances: z.array(z.string()),
+  pending: z.array(dispatch),
 })
 
-/** Dated artifacts travel inside the same envelope as the sender's words. */
-export type Artifact =
-  | { type: 'intelligence', dossier: z.infer<typeof dossier>, records: Evidence[] }
-  | { type: 'chart', chart: Record<string, Fix> }
-  | { type: 'report', fix: Fix }
-  | { type: 'port', port: string, owner: string }
+const officer = post.extend({
+  role: z.literal('officer'),
+  unit: z.string().optional(),
+  reportCourierBack: z.number().optional(),
+  liaisonCourierBack: z.number().optional(),
+  plan: z.array(mission),
+  log: z.array(z.object({
+    hour: z.number(),
+    location: z.string().nullable(),
+    action: z.string(),
+    course: command,
+    enemyFormations: z.int().nonnegative(),
+    engaged: z.boolean(),
+  })),
+  inspection: evidence.optional(),
+  closePass: sighting.optional(),
+  lastSignal: z.string().optional(),
+  lastReport: fieldFix.optional(),
+})
 
-export type Letter = {
-  from: string
-  to: string
-  written: number
-  received: number
-  acknowledges?: number | number[]
-  body: string
-  context?: string
-  notes?: string[]
-  assessment?: z.infer<typeof assessment>
-} & ({ type: 'letter' } | Artifact)
+const actor = z.discriminatedUnion('role', [
+  officer,
+  post.extend({ role: z.enum(['human', 'commander', 'admiral', 'aide', 'chief', ...specialists]) }),
+])
 
-export interface Dispatch {
-  to: string
-  written: number
-  body: string
+// A private physical consequence travels only inside the packet, never in filed correspondence.
+const packet = z.object({
+  recipient: z.string(),
+  arrives: z.number(),
+  payload: letter.and(z.object({ effect: mechanic.shape.outcomes.element.optional() })),
+})
+
+export const campaign = z.object({
+  name: z.string(),
+  world,
+  prompts,
+  actors: z.record(z.string(), actor),
+  player: z.string(),
+  authorities: z.array(authority),
+  circulars: z.array(evidence),
+  packets: z.array(packet),
+  openingPending: z.boolean(),
+  openingChart: z.record(z.string(), fieldFix),
+  incoming: z.array(letter),
+  sent: z.array(dispatch),
+  drafts: z.array(draft).optional(),
+  couriers: z.int().positive(),
+  rules: z.array(mechanic.extend({
+    fleet: z.string(),
+    author: z.string(),
+  })),
+  assessment: assessment.optional(),
+  reminders: z.array(z.string()),
+  pinned: z.string(),
+  conversation: z.array(z.string()),
+  meeting: meeting.optional(),
+  notes: z.array(z.string()),
+})
+
+export type Campaign = z.infer<typeof campaign>
+export type Actor = z.infer<typeof actor>
+export type Officer = z.infer<typeof officer>
+export type Role = Actor['role']
+
+/** Address only posts in this actor's own chain of command. */
+export function colleagues(game: Campaign, actor: Actor) {
+  return Object.values(game.actors).filter(other => other.fleet === actor.fleet && other !== actor)
 }
 
-/** A filed letter is stable. Minutes and answers can be replaced, so preserve their text. */
-export type DraftSource =
-  | { type: 'desk' }
-  | { type: 'letter', index: number }
-  | { type: 'meeting', meeting: Meeting }
-  | { type: 'answer', text: string }
-
-interface Post {
-  person: z.infer<typeof person>
-  fleet: string
-  home: string
-  inbox: Letter[]
-  history: Letter[]
-  memory: string
-  circumstances: string[]
-  pending: Dispatch[]
-}
-
-export interface Officer extends Post {
-  role: 'officer'
-  unit?: string
-  reportCourierBack?: number
-  liaisonCourierBack?: number
-  plan: z.infer<typeof mission>[]
-  log: {
-    hour: number
-    location: string | null
-    action: string
-    course: Command
-    enemyFormations: number
-    engaged: boolean
-  }[]
-  inspection?: Evidence
-  closePass?: Sighting
-  lastSignal?: string
-  lastReport?: Fix
-}
-
-export type Actor = Officer | (Post & { role: Exclude<Role, 'officer'> })
-
-export interface Campaign {
-  authorities?: z.infer<typeof authority>[]
-  circulars?: Evidence[]
-  name: string
-  world: World
-  prompts: Prompts
-  actors: Record<string, Actor>
-  player: string
-  packets: Packet<Letter & { effect?: Rule['outcomes'][number] }>[]
-  openingPending: boolean
-  openingChart: Record<string, Fix>
-  standardComplements?: boolean
-  incoming: Letter[]
-  sent: Dispatch[]
-  drafts?: (Dispatch & { source: DraftSource })[]
-  couriers: number
-  rules: (Rule & { fleet: string, author?: string })[]
-  assessment?: z.infer<typeof assessment>
-  notes: string[]
-  reminders: string[]
-  pinned: string
-  conversation: string[]
-  meeting?: Meeting
+/** The human headquarters and its aide share a desk, not the simulation's hidden state. */
+export function player(game: Campaign) {
+  return game.actors[game.player]!
 }
 
 /** Give an actor only public geography, its own memory and messages it has actually read. */
@@ -213,14 +170,4 @@ export function perspective(game: Campaign, actor: Actor) {
       appliesTo: rule.appliesTo,
     })),
   }
-}
-
-/** Address only posts in this actor's own chain of command. */
-export function colleagues(game: Campaign, actor: Actor) {
-  return Object.values(game.actors).filter(other => other.fleet === actor.fleet && other !== actor)
-}
-
-/** The human headquarters and its aide share a desk, not the simulation's hidden state. */
-export function player(game: Campaign) {
-  return game.actors[game.player]!
 }

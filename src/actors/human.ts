@@ -4,46 +4,11 @@ import { courier, relief } from './timing.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import { nearestSector } from '../engine/world.js'
 import type { Models } from '../model.js'
-import { assessment, colleagues, escalation, perspective, player, prompt, type Campaign, type DraftSource, type Letter } from './common.js'
-import { artifacts, dispositions, fileMail, send } from './mail.js'
+import { colleagues, escalation, perspective, player, prompt, type Campaign } from './common.js'
+import { assessment, type DraftSource, type Letter } from './records.js'
+import { artifacts, fileMail, send } from './mail.js'
 import { openingMail } from './runtime.js'
 import { escalate } from './system.js'
-
-/** Only a compact brief is needed before the letter can reach the inbox. */
-function ready(letter: Letter) {
-  return letter.assessment && 'decision' in letter.assessment
-}
-
-/** Recover earlier saves where unopened letters were still awaiting the aide. */
-export function restoreMail(game: Campaign) {
-  const general = player(game)
-  game.openingPending ??= false
-  game.incoming ??= []
-  // Recover only the original H+0 plot. Never reveal present positions on resume.
-  if (!game.openingChart) {
-    const opening = [...general.history, ...general.inbox, ...game.incoming]
-      .find(letter => letter.type === 'chart' && letter.written === 0)
-    game.openingChart = opening?.type === 'chart' ? opening.chart
-      : game.world.hour === 0 ? dispositions(game, general) : {}
-  }
-  const firstUnfinished = general.inbox.findIndex(letter => !ready(letter))
-  if (firstUnfinished >= 0) game.incoming.unshift(...general.inbox.splice(firstUnfinished))
-  const prior = game.assessment
-  if (!game.notes.length && (!prior || 'decisions' in prior)) {
-    game.notes = [...new Set(general.history.flatMap(letterNotes))]
-  }
-  if (prior && 'decisions' in prior && Array.isArray(prior.decisions)) {
-    const advice = prior.advice.map(item => item.from + ' — ' + item.recommendation)
-    game.notes.push([prior.situation, ...prior.decisions, ...advice].join('\n'))
-    delete game.assessment
-  }
-}
-
-/** Older annotations may be the only surviving record of a notebook entry. */
-function letterNotes(letter: Letter) {
-  if (letter.notes?.length) return letter.notes
-  return letter.context?.trim() ? ['H+' + letter.written + ' · ' + letter.from + ' — ' + letter.context.trim()] : []
-}
 
 /** Project only opened attachments, even if newer reports are waiting on the desk. */
 export function playerBriefing(game: Campaign) {
@@ -63,7 +28,6 @@ export function playerBriefing(game: Campaign) {
     name: game.name,
     general: game.player,
     fleet: general.fleet,
-    standardComplements: game.standardComplements,
     hour: game.world.hour,
     depot: general.home,
     universe: game.world.universe,
@@ -126,7 +90,7 @@ export function estimateOrder(view: Briefing, name: string, target: string, dire
 }
 
 /** Consult original correspondence without feeding the aide its own previous drafts. */
-function original({ assessment, notes, context, ...dispatch }: Letter) {
+function original({ assessment, ...dispatch }: Letter) {
   return dispatch
 }
 
@@ -195,7 +159,7 @@ export async function prepareMail(game: Campaign, models: Models, changed: () =>
   }
   while (game.incoming.length) {
     const letter = game.incoming[0]!
-    if (!ready(letter)) {
+    if (!letter.assessment) {
       const { state } = aideBrief(game, letter)
       letter.assessment = await models.generate('character', instructions, state, assessment)
     }
@@ -209,7 +173,7 @@ export function readLetter(game: Campaign, index: number) {
   const general = player(game)
   const letter = general.inbox[0]
   if (index !== general.history.length || !letter?.assessment) return
-  fileMail(general, 1)
+  fileMail(general, game.world.hour, 1)
   game.assessment = letter.assessment
   delete letter.assessment
 }

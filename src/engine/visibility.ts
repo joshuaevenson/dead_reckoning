@@ -1,8 +1,34 @@
 /** Provide a local sensor fix without exposing the opposing fleet's actual state. */
-import { distance, locationAt, nearestSector, type Formation, type World } from './world.js'
+import { z } from 'zod'
+import { battle, point, readiness, distance, locationAt, nearestSector, type Formation, type World } from './world.js'
+
+export const observation = readiness.extend({
+  observed: z.number(),
+  position: point,
+  location: z.string().nullable(),
+  moving: z.boolean(),
+  neighbours: z.array(z.string()),
+  broken: z.boolean(),
+  battle: battle.nullable(),
+  unresolved: z.boolean(),
+  wake: z.enum(['heavy', 'light']).nullable(),
+  tracks: z.array(z.object({
+    sector: z.string(),
+    bearing: z.string(),
+    ships: z.int().positive(),
+    firing: z.boolean(),
+  })),
+  fightingNearby: z.array(z.string()),
+  sectors: z.array(z.string()),
+  factions: z.array(z.string()),
+  enemyFormations: z.int().nonnegative(),
+  estimatedEnemyShips: z.int().positive().nullable(),
+  precise: z.boolean(),
+  closeContact: z.boolean(),
+})
 
 /** Limit strength and position estimates to the current sensor range. */
-export function observeFormation(world: World, formation: Formation, opening = false) {
+export function observeFormation(world: World, formation: Formation, opening = false): z.infer<typeof observation> {
   const scouting = formation.course.type === 'reconnoiter'
   const nearby = Object.entries(world.formations).filter(([, other]) =>
     other !== formation && distance(other.position, formation.position) <= (scouting ? 5 : 2))
@@ -41,8 +67,6 @@ export function observeFormation(world: World, formation: Formation, opening = f
     closeContact: contacts.some(other => distance(other.position, formation.position) <= 1.2),
   }
 }
-
-export type Observation = ReturnType<typeof observeFormation>
 
 /** Estimate motion from the current heading, never an opponent's orders or final destination. */
 function track(world: World, other: Formation) {

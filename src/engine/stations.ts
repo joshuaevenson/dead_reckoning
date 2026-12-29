@@ -2,14 +2,6 @@
 import { locationAt, type Formation, type World } from './world.js'
 
 export type Preparation = 'normal' | 'light' | 'drain' | 'circuit'
-export interface Station {
-  fuel: number
-  events: {
-    hour: number
-    passages: number
-    tankers: number
-  }[]
-}
 
 const capacity = 72
 const tankerCapacity = 12

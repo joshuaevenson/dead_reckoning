@@ -1,5 +1,5 @@
 /** Travel through open space and along fast corridors, including mid-course changes. */
-import { distance, locationAt, stepHours, type Command, type Formation, type Leg, type Point, type Universe } from './world.js'
+import { distance, locationAt, stepHours, type Command, type Formation, type Leg, type Movement, type Point, type Universe } from './world.js'
 
 /** A formation already on a corridor can follow it in either direction. */
 function travelSpeed(universe: Universe, start: Point, destination: string) {
@@ -70,7 +70,7 @@ export function updateFormationPosition(universe: Universe, formation: Formation
 }
 
 /** Follow a course for a given interval, consuming the supplied route as it goes. */
-export function travel(universe: Universe, formation: Pick<Formation, 'position' | 'legs'>, hours: number, forced: boolean) {
+export function travel(universe: Universe, formation: Movement, hours: number, forced: boolean) {
   let remainingHours = hours
   while (remainingHours > 0 && formation.legs.length) {
     const leg = formation.legs[0]!

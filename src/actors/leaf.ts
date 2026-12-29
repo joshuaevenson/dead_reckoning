@@ -2,7 +2,8 @@
 import { z } from 'zod'
 import type { Command } from '../engine/world.js'
 import type { Models } from '../model.js'
-import { escalation, mission, prompt, type Campaign, type Fix, type Officer, type perspective } from './common.js'
+import { escalation, mission, prompt, type Campaign, type Officer, type perspective } from './common.js'
+import type { Fix } from './records.js'
 import { letterBody } from './mail.js'
 
 const dispatch = letterBody.extend({

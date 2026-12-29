@@ -1,6 +1,6 @@
 /** Draw the fixed chart with friendly labels from the latest reviewed fixes only. */
 import { recordLine } from './intelligence.js'
-import type { Fix } from '../actors/common.js'
+import type { Fix } from '../actors/records.js'
 import type { Briefing } from '../actors/human.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import { locationAt, nearestSector, type Point, type Universe } from '../engine/world.js'
@@ -96,8 +96,7 @@ export function fieldReport(universe: Universe, name: string, fix: Fix) {
 export function strengthTable(view: Briefing, width: number) {
   const entries = Object.entries(view.latest)
   const total = entries.reduce((sum, [, fix]) => sum + fix.ships, 0)
-  const standard = view.standardComplements ? ' · standard sizes' : ''
-  const rows = [view.fleet + ' · ' + total + ' ships' + standard]
+  const rows = [view.fleet + ' · ' + total + ' ships']
   const column = Math.max(8, ...Object.keys(view.latest).map(name => name.length))
   const wide = width >= column + 57
   if (wide) rows.push('Officer'.padEnd(column) + '  Ships  Cohesion  Supply  Report   Position')

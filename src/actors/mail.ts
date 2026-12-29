@@ -4,8 +4,8 @@ import { collectArrivals, deliveryHour } from '../engine/communication.js'
 import type { Transfer } from '../engine/territory.js'
 import { observeFormation } from '../engine/visibility.js'
 import type { Models } from '../model.js'
-import { colleagues, prompt, type Actor, type Campaign, type Fix, type Letter, type Officer } from './common.js'
-import type { Evidence } from './intelligence.js'
+import { colleagues, prompt, type Actor, type Campaign, type Officer } from './common.js'
+import type { Evidence, Fix, Letter } from './records.js'
 import { applyEffect } from './system.js'
 
 export const letterBody = z.object({ body: z.string() })
@@ -100,17 +100,6 @@ function returnHour(letter: Letter) {
   return letter.received + (letter.received - letter.written)
 }
 
-/** Account for field vessels already in flight when resuming an older campaign. */
-export function restoreCouriers(game: Campaign) {
-  for (const { payload } of game.packets) {
-    const sender = game.actors[payload.from]
-    if (sender?.role !== 'officer' || payload.acknowledges !== undefined) continue
-    const back = returnHour(payload)
-    if (payload.type === 'report') sender.reportCourierBack = Math.max(sender.reportCourierBack ?? 0, back)
-    if (payload.type === 'letter') sender.liaisonCourierBack = Math.max(sender.liaisonCourierBack ?? 0, back)
-  }
-}
-
 /** Both human and simulated headquarters commit a vessel until the reply is read. */
 export function send(game: Campaign, sender: Actor, to: string, body: string) {
   const recipient = colleagues(game, sender).find(actor => actor.person.name === to)
@@ -165,7 +154,7 @@ export function reply(game: Campaign, sender: Actor, body: string, observation?:
     // Acknowledgements ride back with the general's messenger.
     if (!orders.length) sender.reportCourierBack = back
   }
-  fileMail(sender)
+  fileMail(sender, game.world.hour)
 }
 
 /** Let a port inform the occupying and displaced fleets only. */
@@ -211,8 +200,9 @@ export function deliver(game: Campaign) {
 }
 
 /** File a reviewed batch and return any acknowledged couriers to the sender. */
-export function fileMail(actor: Actor, count = actor.inbox.length) {
+export function fileMail(actor: Actor, hour: number, count = actor.inbox.length) {
   for (const letter of actor.inbox.splice(0, count)) {
+    letter.reviewed = hour
     actor.history.push(letter)
     // Earlier saves have one timestamp. Each acknowledged order returns exactly one vessel.
     const times = letter.acknowledges

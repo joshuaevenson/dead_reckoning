@@ -11,7 +11,7 @@ npm ci
 DR_SAVE=.campaign-intelligence.json npm start
 ```
 
-The second command starts The Twin Crossings in a separate save. Repeat it to resume. Existing saves retain their original chart, officers and correspondence. Start a fresh campaign to get prewar records, civilian witnesses and the new opening packet. Version 5 cannot read earlier saves. With no override, `npm start` plays Ceres in `.campaign.json` and `npm start -- iris` plays Iris in `.campaign-iris.json`. Run one session per save.
+The second command starts The Twin Crossings in a separate save. Repeat it to resume. Loading validates the version 5 save before asking for credentials. Older campaigns missing ship counts, staff or intelligence records may be incompatible. The game leaves incompatible files untouched. Use a new `DR_SAVE` path to start fresh. With no override, `npm start` plays Ceres in `.campaign.json` and `npm start -- iris` plays Iris in `.campaign-iris.json`. Run one session per save.
 
 Enter your OpenAI and Jev API keys at the hidden terminal prompts. The game stores typed keys in plain text in `.dead-reckoning/keys.json`, with owner-only file permissions. This directory is ignored by Git. Move that file aside to re-enter your keys. Alternatively, set `OPENAI_API_KEY` and `JEV_API_KEY` (or `TYPESAFE_API_KEY`) in the environment. These overrides are temporary.
 
@@ -30,7 +30,7 @@ Field reports, charts and port notices carry **artifacts** that update the noteb
 
 Home shows ship counts by commander. On smaller terminals, use **N** for the full table or **M** for detailed reports. Compare the report times before committing reinforcements. A scout can see nearby friendly forces fighting while remaining out of combat. Enemy counts are formations in sensor range. On a close pass, scouts estimate ships to the nearest five. Distant columns can merge into a single return. A heavy drive wake could be a large force or a smaller one marching hard. Reports may overlap, so adding sightings can count the same ships twice.
 
-An engagement pins the ships in place. The return compares local firepower, lists the ships lost in that engagement and counts enemy losses the observer witnessed. Different reports may describe the same wreck. A formation can be winning locally while the larger battle remains undecided. A broken formation must withdraw to its depot and regain 25% cohesion. Lost ships stay lost. Older version 5 saves without ship counts start with standard sizes of 24 per line formation and six per scouting detachment. Earlier reports retain their original contents.
+An engagement pins the ships in place. The return compares local firepower, lists the ships lost in that engagement and counts enemy losses the observer witnessed. Different reports may describe the same wreck. A formation can be winning locally while the larger battle remains undecided. A broken formation must withdraw to its depot and regain 25% cohesion. Lost ships stay lost.
 
 ### Getting help to the front
 
@@ -58,7 +58,7 @@ During mobilization, stations issue fuel and record tanker runs of up to twelve 
 
 Press **6** at the desk to meet your advisors, even immediately after the opening letters. The intelligence officer opens the discussion. Each officer hears the previous speakers and can challenge an assumption, offer a different plan or simply agree. The chief of staff speaks last. The chart officer remains available here and by letter. Press **Q** to put a follow-up question to the room or **W** to write an order yourself.
 
-The council works from your opened correspondence, reported positions, sent orders and each advisor’s own experience. Each meeting or follow-up uses five paid Luna calls. It sends no mail, commits no couriers and issues no orders. Type `minutes` to reread the latest meeting for free. Your aide can refer to it too. Existing version 5 campaigns gain the missing staff on load.
+The council works from your opened correspondence, reported positions, sent orders and each advisor’s own experience. Each meeting or follow-up uses five paid Luna calls. It sends no mail, commits no couriers and issues no orders. Type `minutes` to reread the latest meeting for free. Your aide can refer to it too.
 
 ### Dictating orders and taking notes
 
@@ -72,7 +72,7 @@ Type `note Check the road through Iris before committing Keller` to save your ow
 
 **N** opens the full notebook. Use **<** and **>** to turn pages. The notebook stays below the controls from recipient selection through signing. While typing a letter, use `/prev` and `/more` to turn notebook pages, or `/notes` to expand the notebook and **B** to return. For long letters or recipient lists, `/up` and `/down` page the upper section independently.
 
-On an older version 5 save, Luna consolidates existing notes once and prepares a compact brief for each unread letter in the background. These requests are billed. Type `old notes` to consult earlier entries.
+Type `old notes` to consult any archived notebook entries.
 
 Use `/cancel` while composing. Elsewhere, `help` lists commands. Try `sent`, `log`, `map`, `route Moreau Ceres`, `remember Check the reserve`, `forget 1`, `unpin`, or `wait 4`. Use the surname on your chart. At Home, `new campaign` replaces the current save after a successful opening.
 

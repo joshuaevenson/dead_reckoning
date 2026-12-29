@@ -4,7 +4,8 @@ import { demonstration } from '../engine/stations.js'
 import { setCourse } from '../engine/movement.js'
 import type { Models } from '../model.js'
 import { colleagues, escalation, perspective, player, prompt, type Actor, type Campaign, type Officer } from './common.js'
-import { dossier, reconnoiter, receivedAt } from './intelligence.js'
+import { reconnoiter, receivedAt } from './intelligence.js'
+import { dossier } from './records.js'
 import { leafActor } from './leaf.js'
 import { deliver, dispositions, fileMail, fix, liaise, letterBody, reply, send } from './mail.js'
 import { escalate } from './system.js'
@@ -74,7 +75,7 @@ export async function openingMail(game: Campaign, models: Models) {
 async function command(game: Campaign, actor: Actor, models: Models) {
   const incoming = actor.inbox.slice()
   const view = perspective(game, actor)
-  fileMail(actor)
+  fileMail(actor, game.world.hour)
   const available = colleagues(game, actor).filter(other => other.role === 'officer').map(other => other.person.name)
   const orders = prompt(game.prompts, 'correspondence', 'commander', 'escalation')
   const result = await models.generate('character', orders, {
@@ -124,7 +125,7 @@ async function reviewFormation(game: Campaign, officer: Officer, models: Models)
         break
     }
   }
-  fileMail(officer)
+  fileMail(officer, game.world.hour)
 }
 
 /** Each post reviews only the mail it had at the beginning of this watch. */

@@ -1,6 +1,6 @@
 /** Render dated intelligence enclosures without adding an interpretation or consulting the world. */
 import type { Briefing } from '../actors/human.js'
-import type { Evidence } from '../actors/intelligence.js'
+import type { Evidence } from '../actors/records.js'
 
 /** Keep prewar observations distinct from the time a courier delivered them. */
 function stamp(hour: number) {

@@ -13,10 +13,10 @@ const savePath = process.env.DR_SAVE || (scenario === 'ceres' ? '.campaign.json'
 let lastSaved = ''
 
 /** Reject incompatible saves before requesting credentials or spending anything. */
-function loadSession() {
+function loadSession(actorYaml: string) {
   if (!existsSync(savePath)) return
   try {
-    return decode(readFileSync(savePath, 'utf8'))
+    return decode(readFileSync(savePath, 'utf8'), loadPrompts(actorYaml))
   } catch (error) {
     throw new Error((error instanceof SyntaxError ? 'Invalid campaign save.' : String(error)) +
       ' Rename ' + savePath + ' or set DR_SAVE to a new path to start fresh.')
@@ -36,9 +36,8 @@ function save(session: Session) {
 /** Keep the desk responsive while the clock or aide is working. */
 async function play() {
   if (!/^[a-z0-9-]+$/.test(scenario)) throw new Error('Use a scenario name such as ceres or iris.')
-  let session = loadSession()
   const actorYaml = readFileSync('data/actors.yaml', 'utf8')
-  if (session) session.campaign.prompts = loadPrompts(actorYaml)
+  let session = loadSession(actorYaml)
   const prompt = readFileSync('data/scenarios/' + scenario + '.txt', 'utf8')
   console.log('Uses paid OpenAI and Jev calls for setup, correspondence and simulation, including catch-up.')
   const shutdown = new AbortController()
