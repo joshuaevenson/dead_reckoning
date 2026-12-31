@@ -4,6 +4,10 @@ Give the player the decisions of a Napoleonic general commanding a space campaig
 
 The original game and its instructions are archived in `v1/`. Keep new work outside that directory.
 
+## UI decisions
+
+Always ask the user before adding or changing UI. Let the user define what appears and where it goes. Keep the interface simple.
+
 ## Follow Unity ECS
 
 **Match Unity's Entity Component System (ECS) in behavior and terminology unless a concrete requirement demands a departure.** Check the corresponding Unity Entities documentation when designing an API. Explain the requirement and the smallest necessary difference before introducing a custom pattern.

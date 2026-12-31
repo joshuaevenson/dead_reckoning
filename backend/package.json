@@ -1,0 +1,19 @@
+{
+  "name": "dead-reckoning-backend",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "node --test *.test.ts"
+  },
+  "dependencies": {
+    "@luau-rs/luau": "0.739.0"
+  },
+  "devDependencies": {
+    "@types/node": "24.0.12",
+    "typescript": "6.0.3"
+  }
+}
