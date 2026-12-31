@@ -75,8 +75,7 @@ async function command(game: Campaign, actor: Actor, models: Models) {
   const incoming = actor.inbox.slice()
   const view = perspective(game, actor)
   fileMail(actor)
-  const available = colleagues(game, actor).filter(other => other.role === 'officer' &&
-    !actor.pending.some(order => order.to === other.person.name)).map(other => other.person.name)
+  const available = colleagues(game, actor).filter(other => other.role === 'officer').map(other => other.person.name)
   const orders = prompt(game.prompts, 'correspondence', 'commander', 'escalation')
   const result = await models.generate('character', orders, {
     ...view,

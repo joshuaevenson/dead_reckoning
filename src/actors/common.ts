@@ -119,7 +119,7 @@ export type Letter = {
   to: string
   written: number
   received: number
-  acknowledges?: number
+  acknowledges?: number | number[]
   body: string
   context?: string
   notes?: string[]

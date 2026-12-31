@@ -116,7 +116,6 @@ export function send(game: Campaign, sender: Actor, to: string, body: string) {
   const recipient = colleagues(game, sender).find(actor => actor.person.name === to)
   if (!recipient || recipient.role === 'aide' || !body.trim()) throw new Error('Choose a recipient and write a letter.')
   if (sender.pending.length >= game.couriers) throw new Error('All couriers are away. Read replies to release them.')
-  if (sender.pending.some(order => order.to === to)) throw new Error('A courier to ' + to + ' is still away.')
   const order = {
     to,
     body,
@@ -147,7 +146,7 @@ export function liaise(game: Campaign, sender: Officer, to: string, body: string
 /** Send field observations with reports and acknowledge only actual incoming orders. */
 export function reply(game: Campaign, sender: Actor, body: string, observation?: Fix) {
   const general = colleagues(game, sender).find(actor => actor.role === 'human' || actor.role === 'commander')!
-  const order = sender.inbox.find(letter => letter.from === general.person.name)
+  const orders = sender.inbox.filter(letter => letter.from === general.person.name).map(letter => letter.written)
   const attachment = observation ? {
     type: 'report' as const,
     fix: observation,
@@ -159,12 +158,12 @@ export function reply(game: Campaign, sender: Actor, body: string, observation?:
     written: game.world.hour,
     received: 0,
     body,
-    ...(order ? { acknowledges: order.written } : {}),
+    ...(orders.length ? { acknowledges: orders } : {}),
   })
   if (sender.role === 'officer' && attachment.type === 'report') {
     sender.lastReport = attachment.fix
     // Acknowledgements ride back with the general's messenger.
-    if (!order) sender.reportCourierBack = back
+    if (!orders.length) sender.reportCourierBack = back
   }
   fileMail(sender)
 }
@@ -215,6 +214,12 @@ export function deliver(game: Campaign) {
 export function fileMail(actor: Actor, count = actor.inbox.length) {
   for (const letter of actor.inbox.splice(0, count)) {
     actor.history.push(letter)
-    actor.pending = actor.pending.filter(order => order.to !== letter.from || order.written !== letter.acknowledges)
+    // Earlier saves have one timestamp. Each acknowledged order returns exactly one vessel.
+    const times = letter.acknowledges
+    if (times === undefined) continue
+    for (const written of Array.isArray(times) ? times : [times]) {
+      const index = actor.pending.findIndex(order => order.to === letter.from && order.written === written)
+      if (index >= 0) actor.pending.splice(index, 1)
+    }
   }
 }
