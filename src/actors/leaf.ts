@@ -8,6 +8,7 @@ import type { Fix } from './records.js'
 import { letterBody } from './mail.js'
 
 const dispatch = letterBody.extend({
+  body: z.string().trim().min(1),
   memory: z.string(),
   liaison: z.object({
     to: z.string(),
@@ -15,15 +16,7 @@ const dispatch = letterBody.extend({
   }).nullable(),
 })
 
-const shortUpdate = dispatch.extend({
-  body: z.string().trim().min(1).max(100),
-})
-
-const fieldLetter = dispatch.extend({
-  body: z.string().trim().min(1).max(180),
-})
-
-const interpretation = fieldLetter.extend({
+const interpretation = dispatch.extend({
   demonstration: z.enum(['circuit', 'drain']).nullable(),
   plan: z.array(mission),
   escalation,
@@ -94,7 +87,7 @@ export async function leafActor(
 ): Promise<LeafAction[]> {
   const { engaged, location, enemyFormations, sectors, supply, closeContact, factions, fightingNearby } = observation
   const signal = JSON.stringify([
-    observation.broken, observation.neighbours, location, engaged, enemyFormations, sectors,
+    observation.broken, observation.moving, observation.neighbours, location, engaged, enemyFormations, sectors,
     factions, fightingNearby, closeContact, Math.ceil(supply / 12),
     observation.tracks.map(track => track.bearing),
   ])
@@ -195,7 +188,7 @@ export async function leafActor(
     course: command ?? observation.course,
   }
   if (record.course.type !== 'deploy') record.engaged = false
-  if (command) record.moving = !record.engaged && record.location !== command.destination
+  if (command) record.moving = !record.engaged && record.location !== command.destination && view.hour >= (record.departAfter ?? 0)
   const prior = officer.lastReport?.course ?? observation.course
   const changed = record.course.type !== prior.type || record.course.destination !== prior.destination
   const scout = observation.precise || record.course.type === 'reconnoiter'
@@ -215,7 +208,7 @@ export async function leafActor(
       executingCourse: record.course,
       lastReport: officer.lastReport,
       recentActions: officer.log,
-    }, brief ? shortUpdate : fieldLetter)
+    }, dispatch)
     officer.memory = report.memory
     message = report
   }

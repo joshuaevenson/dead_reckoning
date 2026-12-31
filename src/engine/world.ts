@@ -34,6 +34,7 @@ export const battle = z.object({
 })
 
 export const readiness = z.object({
+  departAfter: z.number().nonnegative().optional(),
   ships: z.int().positive(),
   cohesion: z.number().min(0).max(100),
   supply: z.number().min(0).max(48),

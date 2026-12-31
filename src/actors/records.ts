@@ -35,14 +35,14 @@ export const fieldFix = observation.extend({
 })
 
 export const assessment = z.object({
-  mission: z.string().max(80).nullable(),
+  mission: z.string().nullable(),
   focus: z.string().nullable(),
-  situation: z.string().max(150),
-  decision: z.string().max(90).nullable(),
-  inquiry: z.string().max(100).nullable(),
+  situation: z.string(),
+  decision: z.string().nullable(),
+  inquiry: z.string().nullable(),
   advice: z.array(z.object({
     from: z.string(),
-    recommendation: z.string().max(80),
+    recommendation: z.string(),
   })).max(2),
 })
 

@@ -6,5 +6,7 @@ node_modules/
 .campaign.json.tmp
 .campaign-*.json
 .campaign-*.json.tmp
+.save.*.json
+.save.*.json.tmp
 
 .dead-reckoning/

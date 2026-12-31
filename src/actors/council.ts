@@ -27,7 +27,7 @@ export async function meetAdvisors(
   const view = playerBriefing(game)
   const staff = colleagues(game, player(game))
   const facts = briefingFacts(view)
-  const orders = view.history.filter(letter => game.actors[letter.from]?.role === 'admiral')
+  const { orders } = view
   const evidence = {
     hour: view.hour,
     question,
@@ -50,21 +50,52 @@ export async function meetAdvisors(
     opinions: [],
   }
   const memories = new Map<Actor, string>()
-  const remaining = ([...specialists, 'chief'] as const).map(role => {
+  // Each advisor offers a course privately to the chair before hearing anyone else.
+  const remaining = await Promise.all(([...specialists, 'chief'] as const).map(async role => {
     const actor = staff.find(member => member.role === role)
     if (!actor) throw new Error('Missing council member ' + role)
+    const brief = {
+      ...perspective(game, actor),
+      ...evidence,
+    }
+    const firstImpression = await models.decide(brief, {
+      priority: {
+        type: 'choice',
+        instructions: 'Which command matters most to your answer given your experience and trust in the sources?',
+        criteria: {
+          ...Object.fromEntries(Object.entries(facts.latest).map(([name, fix]) => [name, fix.unit ?? name])),
+          other: 'A different concern or no single command.',
+        },
+      },
+      proposal: {
+        type: 'choice',
+        instructions: prompt(game.prompts, role) + '\nWhat would you risk given your own past experience? Choose your preferred course before debate.',
+        criteria: {
+          reinforce: 'Commit help to a threatened position.',
+          press: 'Concentrate to exploit an opportunity.',
+          withdraw: 'Trade ground to preserve ships.',
+          hold: 'Hold ground with forces already committed.',
+          scout: 'Seek specific evidence before committing.',
+          stage: 'Move a reserve within supporting distance while preserving options.',
+          other: 'A different course or a factual answer.',
+          pass: 'Nothing useful to add.',
+        },
+      },
+    })
     return {
       role,
       actor,
+      brief,
+      firstImpression,
     }
-  })
+  }))
   while (remaining.length) {
     const discussion = [...meeting.opinions]
     const criteria: Record<string, string> = {}
     for (const { role, actor } of remaining) criteria[role] = actor.person.name
     if (discussion.length) criteria.finish = 'The question is answered. Close the meeting.'
 
-    // Jev sees the public proceedings. Only the selected speaker receives their private brief.
+    // Only offers go to the chair. Experience and memory stay with the individual.
     const { speaker } = await models.decide({
       question,
       followUp,
@@ -72,6 +103,7 @@ export async function meetAdvisors(
       hour: view.hour,
       mission: evidence.mission,
       artifacts: facts,
+      offers: Object.fromEntries(remaining.map(member => [member.role, member.firstImpression])),
       discussion,
     }, {
       speaker: {
@@ -83,41 +115,35 @@ export async function meetAdvisors(
     if (speaker === 'finish' && discussion.length) break
     const index = remaining.findIndex(member => member.role === speaker)
     if (index < 0) throw new Error('Invalid council speaker.')
-    const { role, actor } = remaining.splice(index, 1)[0]!
-    const brief = {
-      ...perspective(game, actor),
-      ...evidence,
-    }
-    // The first speaker already has an independent turn. Later speakers weigh the evidence in private first.
-    const firstImpression = discussion.length ? await models.decide(brief, {
-      priority: {
-        type: 'choice',
-        instructions: prompt(game.prompts, role) + '\nWhich command most needs attention given your experience and trust in the sources?',
-        criteria: {
-          ...Object.fromEntries(Object.entries(facts.latest).map(([name, fix]) => [name, fix.unit ?? name])),
-          other: 'A different concern or no single command.',
-        },
-      },
-      urgency: {
-        type: 'choice',
-        instructions: 'From your perspective, can the general afford to wait for another report before acting?',
-        criteria: {
-          act: 'Delay is too costly.',
-          wait: 'Better evidence is worth the delay.',
-          uncertain: 'Depends on an unresolved question or no order is at issue.',
-        },
-      },
-    }) : undefined
+    const { role, actor, brief, firstImpression } = remaining.splice(index, 1)[0]!
     const answer = await models.generate('character', prompt(game.prompts, role, 'council'), {
       ...brief,
       firstImpression,
       discussion,
     }, discussion.length ? response : opinion)
     memories.set(actor, answer.memory)
+    let recommendation = answer.recommendation
+    if (recommendation && discussion.length) {
+      const { contribution } = await models.decide({
+        question,
+        discussion,
+        recommendation,
+      }, {
+        contribution: {
+          type: 'choice',
+          instructions: 'Does this change the decision? Restating a plan with the same figures or a personal anecdote is agreement.',
+          criteria: {
+            adds: 'New evidence, objection, meaningful timing constraint or different action.',
+            agrees: 'Same conclusion without a new reason to act.',
+          },
+        },
+      })
+      if (contribution === 'agrees') recommendation = null
+    }
     meeting.opinions.push({
       name: actor.person.name,
       role,
-      recommendation: answer.recommendation ?? 'Agreed.',
+      recommendation: recommendation ?? 'Agreed.',
     })
     onSpeak?.(meeting)
   }

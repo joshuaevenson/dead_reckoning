@@ -1,5 +1,6 @@
 /** Fit correspondence to a terminal page with a fixed place for actions and the notebook. */
 import type { Briefing } from '../actors/human.js'
+import { renderDiagram } from './map.js'
 import { notebook } from './notebook.js'
 
 /** Wrap at word boundaries while preserving paragraph breaks and indentation on the chart. */
@@ -106,48 +107,34 @@ function letterPage(document: string[], room: number, requested: number) {
 
 /** Page the entire notebook independently during correspondence, even for multi-page drafts. */
 export function layout(view: Briefing, paper: Paper, width: number, rows: number) {
-  const title = [...wrap(paper.header, width), divider(width)]
-  if (rows >= 20 && (!paper.spacious || rows > 24)) title.push('')
+  const title = [...wrap(paper.header, width), ...wrap(renderDiagram(view, width, rows < 25), width), divider(width)]
   const keys = groupedLines(paper.keys, width)
   const document = wrap([paper.notice, paper.content].filter(Boolean).join('\n\n'), width)
-  const space = Math.max(1, rows - title.length - keys.length - 4)
   const entries = notebook(view, width, paper.writing, paper.reference).map(entry => wrap(entry, width))
-  const gap = rows >= 20 ? [''] : []
-  const room = space - gap.length - 1
+  const shortcut = paper.composing ? '/notes' : '[N]'
+  const space = Math.max(1, rows - title.length - keys.length - 4)
+  const room = space - 1
   const letter = paper.writing ? letterPage(document, room, paper.letterSheet) : undefined
   const content = letter?.lines ?? document
   const available = Math.max(1, room - (letter?.height ?? content.length))
   const desk = paper.writing || paper.home || (paper.spacious && available >= 5)
-  // Fit ship counts alongside the map on short desks. The full table remains under N.
-  const briefHeight = view.assessment ? (entries[2]?.length ?? 0) + 1 : 0
-  if (paper.home && Object.keys(view.latest).length && entries[0]!.length + entries[1]!.length + 1 + briefHeight > available) {
-    const sizes = Object.entries(view.latest).map(([name, fix]) => name + ' ' + fix.ships)
-    const heading = 'Ships'
-    const summary = groupedLines([heading, ...sizes].join('   '), width)
-    const diagram = entries[0]!
-    const fits = diagram.length + summary.length + 1 <= available
-    const fullTable = entries[1]!
-    entries.splice(0, 2, ...(fits ? [diagram, summary] : [summary, diagram]))
-    entries.push(fullTable)
-  }
-  const shortcut = paper.composing ? '/notes' : '[N]'
-  const preview = paper.notesOpen ? [] : [...gap, divider(width, shortcut + ' Notebook')]
+  // Keep the current dispatch and its changes together as one pageable document.
   if (paper.reading && paper.changes) {
-    const changes = wrap(paper.changes, width)
-    if (document.length + preview.length + changes.length <= space) {
-      preview.splice(gap.length, 1, divider(width, shortcut + ' Notebook updates'), ...changes)
-    } else {
-      document.push('', divider(width, 'Notebook updates'), ...changes)
-    }
-  } else if (!desk && !paper.notesOpen && !paper.reading) {
-    const budget = Math.min(Math.floor(rows / 6), available)
-    // The first entry is the permanent map. Preview the brief beneath other documents.
-    const entry = entries.slice(1, 3).find(lines => lines.length <= budget)
-    if (entry) preview.push(...entry)
+    document.push('', divider(width, 'Notebook updates'), ...wrap(paper.changes, width))
   }
+  if (paper.home && entries[0] && entries[0].length + (entries[1]?.length ?? 0) + 1 > available) {
+    const sizes = Object.entries(view.latest).map(([name, fix]) => name + ' ' + fix.ships)
+    if (sizes.length) {
+      entries.push(entries.shift()!)
+      entries.unshift(groupedLines(['Ships', ...sizes].join('   '), width))
+    }
+  }
+  // Spend the spacer above the keys before sending a single line to another page.
+  const tight = !paper.notesOpen && !desk && document.length === space + 1
   const pages = paper.notesOpen ? notePages(entries, space)
     : desk ? notePages(entries, available)
-    : paginate(document, Math.max(1, space - preview.length))
+    : paginate(document, tight ? space + 1 : space)
+  if (!pages.length) pages.push(['No notes yet.'])
   let sheet = Math.min(pages.length - 1, Math.max(0, paper.sheet))
   // Track a line of text, since selecting an address or adding a paragraph changes page sizes.
   let noteLine = paper.noteLine
@@ -173,9 +160,10 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   }
   const page = pages[sheet]!
   const heading = width < 46 && label ? shortcut + ' ' + label.replace(/  /g, ' ') : (shortcut + ' Notebook   ' + label).trim()
-  const notes = desk ? [...gap, divider(width, heading), ...page] : preview
-  const separator = divider(width, desk ? letter?.label : label)
-  const lines = [...title, ...(desk ? content : page), '', separator, ...keys, ...notes, '']
+  const notes = desk ? [divider(width, heading), ...page] : []
+  const labelWithNotes = !paper.notesOpen && label.length + 18 <= width ? (label + '   ' + shortcut + ' Notebook').trim() : label
+  const separator = divider(width, desk ? letter?.label : labelWithNotes)
+  const lines = [...title, ...(desk ? content : page), ...(tight ? [] : ['']), separator, ...keys, ...notes, '']
   const text = lines.map(line => line ? '  ' + line : '').join('\n')
   return {
     text,

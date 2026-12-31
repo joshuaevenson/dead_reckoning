@@ -1,7 +1,7 @@
 /** Assemble the general's decision brief from opened reports, consultations and local records. */
 import type { Briefing } from '../actors/human.js'
 import { dossierLines, recordLine } from './intelligence.js'
-import { duration, renderDiagram, sightings, strengthTable } from './map.js'
+import { duration, sightings, strengthTable } from './map.js'
 
 export const titles = {
   admiral: 'Fleet admiral',
@@ -66,7 +66,7 @@ export function notebookChanges(before: Briefing, after: Briefing) {
 export function intelligenceNotes(view: Briefing, full = false) {
   const sections = []
   const summary = []
-  if (view.dossier) summary.push(...dossierLines(view.dossier))
+  if (view.dossier) summary.push(...dossierLines(view, view.dossier))
   if (view.assessment?.inquiry) summary.push('Investigate   ' + view.assessment.inquiry)
   if (summary.length) sections.push((full ? '' : '[I] Intelligence\n') + summary.join('\n'))
   const records = full ? view.evidence : view.evidence.slice(0, 2)
@@ -82,7 +82,7 @@ export function intelligenceNotes(view: Briefing, full = false) {
 
 /** Keep the current state here and leave transcripts and order text in the desk records. */
 export function notebook(view: Briefing, width: number, writing = false, reference = '') {
-  const sections = [renderDiagram(view, width)]
+  const sections: string[] = []
   if (Object.keys(view.latest).length) sections.push(strengthTable(view, width))
   const summary = brief(view.assessment).map(line => identify(view, line))
   const opinions = view.assessment?.advice.length ?? 0

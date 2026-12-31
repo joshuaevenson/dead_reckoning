@@ -7,6 +7,15 @@ inspection regime. Ceres controls inspections. A breakthrough at Dione threatens
 Both governments know this dispute. The intelligence office has last month's naval rolls and
 the rival commander's campaign history, not current dispositions. Pallas and Rhea are
 commercial ports with independent local governments. Their officials control the port books.
+Last month's rolls show four Titan line corps of about 20 to 28 ships apiece and two
+small patrols. Vesta's intelligence officer knows that Titan is still calling up crews.
+Based on previous musters, the line corps may need another half day or more to sail.
+Explain what the two patrols can learn before the line corps reach the crossings.
+
+Titan's line corps, including its reserve, are completing crew assembly until H+16
+(departAfter 16). Titan's command knows the schedule. Both sides' scouts and all
+Vesta corps are already crewed (departAfter 0). The exact schedule is private.
+Scouts can observe ships gathering at the ports.
 
 Voss leads I Corps from Iris to deploy at Ceres. Moreau leads II Corps from Juno to deploy at Dione.
 Each has 24 ships. Keller's III Corps and Renard's reserve (24 ships each) hold at Vesta until ordered.

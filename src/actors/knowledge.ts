@@ -88,10 +88,22 @@ export function artifacts(letters: Letter[], fleet: string, opening: Record<stri
   return {
     estimates: [...estimates.values()].sort((a, b) => b.observed - a.observed),
     latest,
+    strength: reportedStrength(latest),
     ports,
     dossier: intelligence?.dossier,
     evidence: readings(records),
   }
+}
+
+/** Count each command once by its last reported duty, including stale returns. */
+function reportedStrength(latest: Record<string, Fix>) {
+  const ships = {
+    deploy: 0,
+    reconnoiter: 0,
+    withdraw: 0,
+  }
+  for (const fix of Object.values(latest)) ships[fix.course.type] += fix.ships
+  return ships
 }
 
 /** Separate what officers said from their factual enclosures and the aide's annotations. */
@@ -107,13 +119,14 @@ export function correspondence({ from, to, written, received, reviewed, body }: 
 }
 
 /** Present each enclosure once, retaining the original full report in the archive. */
-export function briefingFacts({ estimates, latest, ports, dossier, evidence }: ReturnType<typeof artifacts>) {
+export function briefingFacts({ estimates, latest, strength, ports, dossier, evidence }: ReturnType<typeof artifacts>) {
   const positions = Object.entries(latest).map(([name, fix]) => {
     const { earlierContact, evidence, ...position } = fix
     return [name, position] as const
   })
   return {
     estimates,
+    strength,
     latest: Object.fromEntries(positions),
     ports,
     dossier,

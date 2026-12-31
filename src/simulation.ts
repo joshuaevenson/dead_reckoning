@@ -20,6 +20,7 @@ export async function advanceSimulation(campaign: Campaign, hours: number, model
   while (world.hour < endHour) {
     world.hour += stepHours
     for (const formation of formations) {
+      if (world.hour <= (formation.departAfter ?? 0)) continue
       consumeMarchReserves(formation)
       const next = formation.legs[0]
       updateFormationPosition(world.universe, formation)

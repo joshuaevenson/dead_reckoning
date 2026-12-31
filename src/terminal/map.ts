@@ -1,5 +1,5 @@
 /** Draw the fixed chart with friendly labels from the latest reviewed fixes only. */
-import { recordLine } from './intelligence.js'
+import { fleetStrength, recordLine } from './intelligence.js'
 import type { Fix } from '../actors/records.js'
 import type { Briefing } from '../actors/human.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
@@ -25,6 +25,9 @@ function disposition(universe: Universe, fix: Fix, detailed = false) {
   const { destination, direct, forced, type } = fix.course
   const position = detailed ? describePosition(universe, fix.position)
     : fix.location ?? 'near ' + nearestSector(universe, fix.position)
+  if (!fix.engaged && fix.departAfter && fix.departAfter > fix.observed) {
+    return 'Mustering at ' + position + ' until H+' + fix.departAfter
+  }
   const duty = fix.broken ? (fix.moving ? 'Retreating' : 'Regrouping') : fix.engaged ? 'Fighting' : type === 'reconnoiter' ? 'Scouting'
     : type === 'withdraw' ? 'Withdrawing' : fix.moving ? 'Advancing' : 'Deployed'
   let result = duty + (fix.location ? ' at ' : ' ') + position
@@ -55,6 +58,16 @@ function sighting(fix: Fix) {
 /** Keep a fleeting close pass distinguishable from current sensor readings. */
 function previousSighting(contact: NonNullable<Fix['earlierContact']>) {
   return 'Earlier H+' + contact.observed + ' · ~' + contact.ships + ' ships near ' + contact.sectors.join(', ')
+}
+
+/** Compare a corps with an earlier scout count, without treating every ship seen as a combatant. */
+export function localStrength(view: Briefing, fix: Fix) {
+  if (!fix.engaged) return
+  const sector = nearestSector(view.universe, fix.position)
+  const count = view.estimates.find(item => item.observed <= fix.observed &&
+    item.sectors.length === 1 && item.sectors[0] === sector)
+  if (count) return count.observer + ' saw ~' + count.ships + ' enemy ships near ' + sector +
+    ' at H+' + count.observed + ' · may include scouts'
 }
 
 /** Name the task recorded on this particular return, even when fighting has halted the march. */
@@ -95,8 +108,7 @@ export function fieldReport(universe: Universe, name: string, fix: Fix) {
 /** Compare each friendly command from the latest opened reports, keeping dates visible. */
 export function strengthTable(view: Briefing, width: number) {
   const entries = Object.entries(view.latest)
-  const total = entries.reduce((sum, [, fix]) => sum + fix.ships, 0)
-  const rows = [view.fleet + ' · ' + total + ' ships']
+  const rows = [fleetStrength(view)]
   const column = Math.max(8, ...Object.keys(view.latest).map(name => name.length))
   const wide = width >= column + 57
   if (wide) rows.push('Officer'.padEnd(column) + '  Ships  Cohesion  Supply  Report   Position')
@@ -183,31 +195,40 @@ function routeDiagram(universe: Universe, labels: Record<string, string>, compac
   return rows.map(row => row.trimEnd())
 }
 
-/** Keep the map intact as the terminal narrows. The roster below retains every name. */
-export function renderDiagram(view: Briefing, width: number) {
+/** Pin both roads to the desk, shortening port names only on very narrow screens. */
+export function renderDiagram(view: Briefing, width: number, compact = false) {
   const { locations, corridors } = view.universe
-  const flags = Object.keys(view.ports).length ? ['+ Ours   − Enemy'] : []
+  const flags = Object.keys(view.ports).length ? '   + Ours   − Enemy' : ''
   const labels: Record<string, string> = {}
-  for (const detail of ['names', 'counts', 'ports']) {
+  const sectors = new Map<string, string[]>()
+  for (const [name, fix] of Object.entries(view.latest)) {
+    const sector = fix.location ?? nearestSector(view.universe, fix.position)
+    const officers = sectors.get(sector) ?? []
+    officers.push(name)
+    sectors.set(sector, officers)
+  }
+  for (const detail of ['names', 'ships', 'ports', 'short', 'initials']) {
     for (const name of Object.keys(locations)) {
       const notice = view.ports[name]
-      const flag = notice ? (notice.ours ? ' +' : ' −') : ''
-      const officers = Object.keys(view.latest).filter(key => view.latest[key]!.location === name)
-      const present = detail === 'names' ? officers.join(', ') : officers.length
-      const suffix = present && detail !== 'ports' ? ' (' + present + ')' : ''
-      labels[name] = (name === view.depot ? '◆ ' : '') + name + flag + suffix
+      const flag = notice ? (notice.ours ? '+' : '−') : ''
+      const officers = sectors.get(name) ?? []
+      const ships = officers.reduce((sum, key) => sum + view.latest[key]!.ships, 0)
+      const present = detail === 'names' ? officers.join(', ') : detail === 'ships' && ships ? String(ships) : ''
+      const port = detail === 'initials' ? name.slice(0, 1) : detail === 'short' ? name.slice(0, 3) : name
+      labels[name] = (name === view.depot ? '◆ ' : '') + port + flag + (present ? ' (' + present + ')' : '')
     }
-    const rows = routeDiagram(view.universe, labels, detail === 'ports')
+    const rows = routeDiagram(view.universe, labels, detail !== 'names' && (detail !== 'ships' || width < 66))
     if (rows && rows.every(row => row.length <= width)) {
-      const legend = detail === 'counts' ? '◆ Depot   ─ Corridor   (2) Two formations' : '◆ Depot   ─ Corridor'
-      return [...rows, legend, ...flags].join('\n')
+      const legend = '◆ Depot' + (detail === 'ships' ? '   (Our ships by sector)' : detail === 'names' ? '   Last reported sector' : '') + flags
+      if (!compact || detail === 'ships' || detail === 'names' || flags) rows.push(legend)
+      return rows.join('\n')
     }
   }
-  return ['Corridors · ◆ Depot', ...corridors.map(([a, b]) => labels[a] + ' ↔ ' + labels[b]), ...flags].join('\n')
+  return corridors.map(([a, b]) => labels[a] + ' ↔ ' + labels[b]).join('\n')
 }
 
 /** Combine the diagram with the fixes known at the time of this chart. */
-export function renderMap(view: Briefing, width: number) {
+export function renderMap(view: Briefing) {
   const positions = Object.keys(view.latest).length
     ? Object.entries(view.latest).map(([name, fix]) => fieldReport(view.universe, name, fix)).join('\n\n')
     : 'No positions reported yet.'
@@ -222,7 +243,7 @@ export function renderMap(view: Briefing, width: number) {
     times.push(a + ' ↔ ' + b + ' · ' + duration(estimateHours(view.universe, start, legs, false)) + ' by ship, plus orders')
   }
   times.push('Type route <officer> <port> to compare times.')
-  return [renderDiagram(view, width), times.join('\n'), positions].join('\n\n')
+  return [times.join('\n'), positions].join('\n\n')
 }
 
 /** Estimate a march using the last reported position available to the player. */
