@@ -36,6 +36,7 @@ export function playerBriefing(game: Campaign) {
     scouts: Object.keys(chart.latest).filter(name =>
       game.openingChart[name]?.precise || chart.latest[name]!.course.type === 'reconnoiter'),
     history: general.history,
+    orders: general.history.filter(letter => game.actors[letter.from]?.role === 'admiral'),
     unread: general.inbox.length,
     sent: game.sent,
     drafts: game.drafts ?? [],
@@ -76,7 +77,8 @@ export function earlierFighting(view: Briefing, index: number) {
 export function estimateOrder(view: Briefing, name: string, target: string, direct = false, forced = false) {
   const start = view.latest[name]!.position
   const { delivered, reviewed } = courier(view.hour, view.universe.locations[view.depot]!, start)
-  const delay = reviewed - view.hour
+  const departure = Math.max(reviewed, view.latest[name]!.departAfter ?? 0)
+  const delay = departure - view.hour
   const legs = planRoute(view.universe, start, target, direct)
   const march = estimateHours(view.universe, start, legs, forced)
   return {
@@ -107,6 +109,7 @@ function aideBrief(game: Campaign, letter?: Letter, question?: string) {
       : letter ? 'Replace the desk brief through this dispatch.'
       : 'Rebuild the desk brief from the archive.',
     current: earlier.at(-1)?.assessment ?? view.assessment,
+    orders: [...view.orders, ...earlier.filter(item => game.actors[item.from]?.role === 'admiral')].map(original),
     letter: letter && original(letter),
     question,
     timings: question ? Object.keys(view.universe.locations).map(target => relief(view.universe, view.depot, view.hour, target)) : undefined,

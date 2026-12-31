@@ -5,7 +5,7 @@ import { askAide, dictate, earlierFighting, playerBriefing, readLetter, sign, si
 import type { Models } from '../model.js'
 import type { Session } from '../session.js'
 import { courier } from '../actors/timing.js'
-import { duration, fieldReport, renderMap, renderRoute } from './map.js'
+import { duration, fieldReport, localStrength, renderMap, renderRoute } from './map.js'
 import { identify, intelligenceNotes, notebookChanges, titles } from './notebook.js'
 import { dossierLines, recordLine } from './intelligence.js'
 import { layout } from './paper.js'
@@ -24,12 +24,14 @@ function renderLetter(view: Briefing, index: number, archive = false) {
   if (archive || letter.written !== view.hour) lines.push('Written H+' + letter.written + '   ·   Received H+' + letter.received, '')
   lines.push(letter.body)
   if (letter.type === 'intelligence') {
-    lines.push('', 'Intelligence packet', ...dossierLines(letter.dossier))
+    lines.push('', 'Intelligence packet', ...dossierLines(view, letter.dossier))
     if (letter.records.length) lines.push('', 'Commercial circulars', ...letter.records.map(recordLine))
   }
   if (letter.type === 'report') {
     lines.push('', fieldReport(view.universe, letter.from, letter.fix))
     if (archive) return lines.join('\n')
+    const count = localStrength(view, letter.fix)
+    if (count) lines.push(count)
     for (const [name, fix] of earlierFighting(view, index)) {
       lines.push(name + ' reported fighting in this sector at H+' + fix.observed + '.')
     }
@@ -78,7 +80,7 @@ export class Desk {
   private noteLine: number | undefined
   more = false
   returnSheet = 0
-  overlay: 'notes' | 'chart' | 'intelligence' | undefined
+  overlay: 'notes' | 'chart' | 'intelligence' | 'orders' | undefined
 
   /** Keep the reader’s position even when the dictation controls change the page size. */
   private get dictating() {
@@ -136,14 +138,19 @@ export class Desk {
     let keys = '[1] Communications   [2] ' + write + '   [3] Ask aide   [6] Meet advisors\n[M] Map    [4] Advance 4h    [5] ' +
       (session.paused ? 'Resume' : 'Pause') + '    [0] Save & quit    [help] More'
     if (width < 55) {
-      title = 'Your desk · General ' + view.general
+      title = 'Gen. ' + view.general
       content = mail + ' · ' + couriers
-      keys = '[1] Mail   [2] ' + write + '   [3] Ask aide   [6] Meet advisors\n[M] Map    [4] +4h    [5] ' +
-        (session.paused ? 'Resume' : 'Pause') + '    [0] Quit    [help] More'
+      keys = '[1] Mail  [2] ' + write + '\n[3] Ask aide  [6] Council\n[4] +4h  [5] ' +
+        (session.paused ? 'Resume' : 'Pause') + '  [0] Quit\n[M] Map  [help] More'
     }
     if (this.overlay === 'notes') {
       title = 'Notebook'
       content = ''
+      keys = '[B] Back    [H] Home'
+    } else if (this.overlay === 'orders') {
+      title = 'Orders from the admiral'
+      content = view.orders.slice().reverse().map(letter =>
+        sender(view, letter) + ' · H+' + letter.written + '\n' + letter.body).join('\n\n') || 'No orders opened yet.'
       keys = '[B] Back    [H] Home'
     } else if (this.overlay === 'intelligence') {
       title = 'Intelligence · Opened reports'
@@ -151,7 +158,7 @@ export class Desk {
       keys = '[B] Back    [H] Home'
     } else if (this.overlay === 'chart') {
       title = 'Campaign map · Latest reports'
-      content = renderMap(view, width)
+      content = renderMap(view)
       keys = '[B] Back    [H] Home'
     } else if (this.page === 'mail' && letter) {
       const total = view.history.length + view.unread
@@ -218,12 +225,13 @@ export class Desk {
       keys = '[A] Ask aide    [W] ' + write + '    [H] Home'
     }
     if (!this.overlay && this.atDesk && !this.liveMeeting) {
-      keys += '\n[D] Dictate to aide   [I] Intel   note <text> to save a thought'
+      keys += width < 55 ? '\n[D] Dictate  [I] Intel\n[O] Orders  note <text>'
+        : '\n[D] Dictate to aide   [I] Intel   [O] Orders   note <text> to save a thought'
       if (this.dictating) keys = 'Type your plan. Enter to propose letters.   /cancel to return'
     }
     const status = this.advancing ? 'Updating campaign…' : session.paused ? 'Paused' : ''
     const page = layout(view, {
-      header: title + '    ·    H+' + view.hour + (status ? '    ·    ' + status : ''),
+      header: [title, 'H+' + view.hour, status].filter(Boolean).join(width < 55 ? ' · ' : '    ·    '),
       home: !this.overlay && !this.liveMeeting && this.page === 'home',
       content,
       notice: this.notice,
@@ -306,10 +314,11 @@ export class Desk {
     const notes = composing ? key === '/notes' : key === 'n' || key === 'notes'
     const chart = !composing && (key === 'm' || key === 'map')
     const intelligence = composing ? key === '/intel' : key === 'i' || key === 'intel'
-    if (notes || chart || intelligence) {
+    const orders = composing ? key === '/orders' : key === 'o' || key === 'orders'
+    if (notes || chart || intelligence || orders) {
       this.returnSheet = this.sheet
       this.sheet = 0
-      this.overlay = notes ? 'notes' : chart ? 'chart' : 'intelligence'
+      this.overlay = notes ? 'notes' : chart ? 'chart' : orders ? 'orders' : 'intelligence'
       return
     }
     if (this.dictationSheet !== undefined) {

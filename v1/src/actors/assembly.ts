@@ -14,6 +14,7 @@ export const fleet = z.object({
     unit: z.string().trim().min(1).max(36),
     starts: z.array(z.string()).min(1),
     ships: z.int().min(1).max(100),
+    departAfter: z.int().nonnegative(),
     supply: z.number(),
   })),
 })
@@ -47,6 +48,7 @@ export async function assemble(
       unit: officer.unit,
       starts: officer.starts,
       ships: officer.ships,
+      departAfter: officer.departAfter,
       supply: officer.supply,
     })),
   }, deployment)

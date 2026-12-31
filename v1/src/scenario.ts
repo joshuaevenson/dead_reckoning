@@ -119,12 +119,13 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
     const commander = fleet === human ? setup.admiral : fleet.headquarters
     game.actors[commander.name]!.memory = fleet.intent
     game.world.control[fleet.depot] = fleet.name
-    for (const { person, unit, start, ships, supply, orders, preparation } of fleet.officers) {
+    for (const { person, unit, start, ships, supply, orders, preparation, departAfter } of fleet.officers) {
       register(person, 'officer', fleet, [orders], unit)
       const { condition, ...course } = orders
       const formation = game.world.formations[person.name] = {
         faction: fleet.name,
         ships,
+        ...(departAfter ? { departAfter } : {}),
         depot: fleet.depot,
         position: { ...universe.locations[start]! },
         course,

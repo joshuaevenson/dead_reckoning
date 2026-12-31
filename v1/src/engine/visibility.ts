@@ -40,14 +40,15 @@ export function observeFormation(world: World, formation: Formation, opening = f
   const unresolved = scouting && contacts.some(other => distance(other.position, formation.position) > 2.5)
   // A forced burn can make a small column look as hot as a large one.
   const exhaust = contacts.reduce((sum, other) =>
-    other.engaged || !other.legs.length ? sum : sum + other.ships * (other.course.forced ? 2 : 1), 0)
+    moving(world, other) ? sum + other.ships * (other.course.forced ? 2 : 1) : sum, 0)
   const sightedShips = contacts.reduce((total, other) => total + other.ships, 0)
   const sectors = new Set(contacts.map(other => nearestSector(world.universe, other.position)))
   return {
     observed: world.hour,
     position: { ...formation.position },
     location: locationAt(world.universe, formation.position) ?? null,
-    moving: !formation.engaged && formation.legs.length > 0,
+    moving: moving(world, formation),
+    departAfter: formation.departAfter,
     neighbours,
     broken: !!formation.broken,
     battle: formation.battle ? { ...formation.battle } : null,
@@ -68,12 +69,17 @@ export function observeFormation(world: World, formation: Formation, opening = f
   }
 }
 
+/** A planned course produces neither a heading nor a drive wake during muster. */
+function moving(world: World, formation: Formation) {
+  return !formation.engaged && formation.legs.length > 0 && world.hour >= (formation.departAfter ?? 0)
+}
+
 /** Estimate motion from the current heading, never an opponent's orders or final destination. */
 function track(world: World, other: Formation) {
   const sector = nearestSector(world.universe, other.position)
   let bearing = 'stationary'
   const leg = other.legs[0]
-  if (leg && !other.engaged) {
+  if (leg && moving(world, other)) {
     const point = world.universe.locations[leg.destination]!
     const angle = Math.atan2(point.y - other.position.y, point.x - other.position.x)
     const index = (Math.round(angle * 4 / Math.PI) + 8) % 8
