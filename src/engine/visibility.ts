@@ -2,20 +2,32 @@
 import { distance, locationAt, nearestSector, type Formation, type World } from './world.js'
 
 /** Limit strength and position estimates to the current sensor range. */
-export function observeFormation(world: World, formation: Formation) {
+export function observeFormation(world: World, formation: Formation, opening = false) {
   const scouting = formation.course.type === 'reconnoiter'
   const nearby = Object.entries(world.formations).filter(([, other]) =>
     other !== formation && distance(other.position, formation.position) <= (scouting ? 5 : 2))
-  const contacts = nearby.map(([, other]) => other).filter(other => other.faction !== formation.faction)
+  const contacts = opening ? [] : nearby.map(([, other]) => other).filter(other => other.faction !== formation.faction)
+  const neighbours = nearby.filter(([, other]) => other.faction === formation.faction).map(([name]) => name)
   const fightingNearby = nearby.filter(([, other]) => other.faction === formation.faction && other.engaged)
     .map(([name]) => name)
+  // At long range a patrol can resolve a column, but cannot count ships behind its screen.
+  const unresolved = scouting && contacts.some(other => distance(other.position, formation.position) > 2.5)
+  // A forced burn can make a small column look as hot as a large one.
+  const exhaust = contacts.reduce((sum, other) =>
+    other.engaged || !other.legs.length ? sum : sum + other.ships * (other.course.forced ? 2 : 1), 0)
   const sightedShips = contacts.reduce((total, other) => total + other.ships, 0)
   const sectors = new Set(contacts.map(other => nearestSector(world.universe, other.position)))
   return {
     observed: world.hour,
     position: { ...formation.position },
     location: locationAt(world.universe, formation.position) ?? null,
-    moving: formation.legs.length > 0,
+    moving: !formation.engaged && formation.legs.length > 0,
+    neighbours,
+    broken: !!formation.broken,
+    battle: formation.battle ? { ...formation.battle } : null,
+    unresolved,
+    wake: unresolved && exhaust ? (exhaust >= 40 ? 'heavy' : 'light') : null,
+    tracks: scouting && !unresolved ? contacts.map(other => track(world, other)) : [],
     engaged: formation.engaged,
     fightingNearby,
     ships: formation.ships,
@@ -23,11 +35,30 @@ export function observeFormation(world: World, formation: Formation) {
     supply: formation.supply,
     sectors: [...sectors],
     factions: [...new Set(contacts.filter(other => scouting || distance(other.position, formation.position) <= 0.6).map(other => other.faction))],
-    enemyFormations: scouting ? contacts.length : Math.min(contacts.length, 2),
-    estimatedEnemyShips: scouting && contacts.length ? Math.max(5, Math.round(sightedShips / 5) * 5) : null,
+    enemyFormations: unresolved ? sectors.size : scouting ? contacts.length : Math.min(contacts.length, 2),
+    estimatedEnemyShips: scouting && !unresolved && contacts.length ? Math.max(5, Math.round(sightedShips / 5) * 5) : null,
     precise: scouting,
     closeContact: contacts.some(other => distance(other.position, formation.position) <= 1.2),
   }
 }
 
 export type Observation = ReturnType<typeof observeFormation>
+
+/** Estimate motion from the current heading, never an opponent's orders or final destination. */
+function track(world: World, other: Formation) {
+  const sector = nearestSector(world.universe, other.position)
+  let bearing = 'stationary'
+  const leg = other.legs[0]
+  if (leg && !other.engaged) {
+    const point = world.universe.locations[leg.destination]!
+    const angle = Math.atan2(point.y - other.position.y, point.x - other.position.x)
+    const index = (Math.round(angle * 4 / Math.PI) + 8) % 8
+    bearing = ['E', 'SE', 'S', 'SW', 'W', 'NW', 'N', 'NE'][index]!
+  }
+  return {
+    sector,
+    bearing,
+    ships: Math.max(5, Math.round(other.ships / 5) * 5),
+    firing: other.engaged,
+  }
+}

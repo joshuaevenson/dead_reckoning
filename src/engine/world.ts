@@ -1,4 +1,6 @@
 /** Physical state of the theater. All distances use chart units and time uses hours. */
+import type { Station } from './stations.js'
+
 export interface Point {
   x: number
   y: number
@@ -28,6 +30,14 @@ export type Command =
 export interface Formation {
   faction: string
   ships: number
+  broken?: boolean
+  damage?: number
+  battle?: {
+    since: number
+    lost: number
+    witnessed: number
+    pressure: 'outgunned' | 'even' | 'superior fire'
+  }
   depot: string
   position: Point
   course: Command
@@ -38,6 +48,7 @@ export interface Formation {
 }
 
 export interface World {
+  stations?: Record<string, Station>
   hour: number
   universe: Universe
   formations: Record<string, Formation>

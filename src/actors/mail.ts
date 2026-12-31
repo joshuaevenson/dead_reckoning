@@ -4,16 +4,18 @@ import { collectArrivals, deliveryHour } from '../engine/communication.js'
 import type { Transfer } from '../engine/territory.js'
 import { observeFormation } from '../engine/visibility.js'
 import type { Models } from '../model.js'
-import { colleagues, prompt, type Actor, type Campaign, type Fix, type Letter } from './common.js'
+import { colleagues, prompt, type Actor, type Campaign, type Fix, type Letter, type Officer } from './common.js'
+import type { Evidence } from './intelligence.js'
 import { applyEffect } from './system.js'
 
 export const letterBody = z.object({ body: z.string() })
 
 /** Freeze the observations and course at the time of writing. */
-export function fix(game: Campaign, actor: Actor) {
+export function fix(game: Campaign, actor: Actor, opening = false): Fix {
   const formation = game.world.formations[actor.person.name]!
   return {
-    ...observeFormation(game.world, formation),
+    ...observeFormation(game.world, formation, opening),
+    ...(actor.role === 'officer' && actor.unit ? { unit: actor.unit } : {}),
     course: { ...formation.course },
   }
 }
@@ -21,14 +23,25 @@ export function fix(game: Campaign, actor: Actor) {
 /** Freeze friendly dispositions once, before any formation can move. */
 export function dispositions(game: Campaign, general: Actor) {
   const officers = colleagues(game, general).filter(actor => actor.role === 'officer')
-  return Object.fromEntries(officers.map(actor => [actor.person.name, fix(game, actor)]))
+  return Object.fromEntries(officers.map(actor => [actor.person.name, fix(game, actor, true)]))
 }
 
 /** Plot each artifact by observation time. A delayed chart cannot displace a newer field fix. */
 export function artifacts(letters: Letter[], fleet: string, opening: Record<string, Fix> = {}) {
   const latest = { ...opening }
+  let intelligence: Extract<Letter, { type: 'intelligence' }> | undefined
+  const evidence = new Map<string, Evidence>()
+  /** Keep the latest dated reading from each source, even after the patrol leaves. */
+  function file(record: Evidence) {
+    const key = record.port + '/' + record.source
+    if ((evidence.get(key)?.observed ?? -Infinity) < record.observed) evidence.set(key, record)
+  }
   const ports: Record<string, { written: number, ours: boolean }> = {}
   for (const letter of letters) {
+    if (letter.type === 'intelligence') {
+      intelligence = letter
+      for (const record of letter.records) file(record)
+    }
     if (letter.type === 'port' && (ports[letter.port]?.written ?? -1) <= letter.written) {
       ports[letter.port] = {
         written: letter.written,
@@ -38,6 +51,7 @@ export function artifacts(letters: Letter[], fleet: string, opening: Record<stri
     if (letter.type === 'report' || letter.type === 'chart') {
       const fixes = letter.type === 'chart' ? letter.chart : { [letter.from]: letter.fix }
       for (const [name, report] of Object.entries(fixes)) {
+        if (report.evidence) file(report.evidence)
         if (!latest[name] || latest[name].observed < report.observed) latest[name] = report
       }
     }
@@ -45,6 +59,8 @@ export function artifacts(letters: Letter[], fleet: string, opening: Record<stri
   return {
     latest,
     ports,
+    dossier: intelligence?.dossier,
+    evidence: [...evidence.values()].sort((a, b) => b.observed - a.observed),
   }
 }
 
@@ -76,6 +92,23 @@ function post(game: Campaign, letter: Letter) {
     arrives: letter.received,
     payload: letter,
   })
+  return returnHour(letter)
+}
+
+/** Estimate a vessel's round trip using the distance at dispatch. */
+function returnHour(letter: Letter) {
+  return letter.received + (letter.received - letter.written)
+}
+
+/** Account for field vessels already in flight when resuming an older campaign. */
+export function restoreCouriers(game: Campaign) {
+  for (const { payload } of game.packets) {
+    const sender = game.actors[payload.from]
+    if (sender?.role !== 'officer' || payload.acknowledges !== undefined) continue
+    const back = returnHour(payload)
+    if (payload.type === 'report') sender.reportCourierBack = Math.max(sender.reportCourierBack ?? 0, back)
+    if (payload.type === 'letter') sender.liaisonCourierBack = Math.max(sender.liaisonCourierBack ?? 0, back)
+  }
 }
 
 /** Both human and simulated headquarters commit a vessel until the reply is read. */
@@ -99,13 +132,27 @@ export function send(game: Campaign, sender: Actor, to: string, body: string) {
   if (sender.role === 'human') game.sent.push(order)
 }
 
+/** Send an officer’s note by messenger without requisitioning a general’s courier. */
+export function liaise(game: Campaign, sender: Officer, to: string, body: string) {
+  sender.liaisonCourierBack = post(game, {
+    type: 'letter',
+    from: sender.person.name,
+    to,
+    written: game.world.hour,
+    received: 0,
+    body,
+  })
+}
+
 /** Send field observations with reports and acknowledge only actual incoming orders. */
-export function reply(game: Campaign, sender: Actor, body: string) {
+export function reply(game: Campaign, sender: Actor, body: string, observation?: Fix) {
   const general = colleagues(game, sender).find(actor => actor.role === 'human' || actor.role === 'commander')!
   const order = sender.inbox.find(letter => letter.from === general.person.name)
-  const attachment = enclosure(game, sender, general)
-  if (sender.role === 'officer' && attachment.type === 'report') sender.lastReport = attachment.fix
-  post(game, {
+  const attachment = observation ? {
+    type: 'report' as const,
+    fix: observation,
+  } : enclosure(game, sender, general)
+  const back = post(game, {
     ...attachment,
     from: sender.person.name,
     to: general.person.name,
@@ -114,6 +161,11 @@ export function reply(game: Campaign, sender: Actor, body: string) {
     body,
     ...(order ? { acknowledges: order.written } : {}),
   })
+  if (sender.role === 'officer' && attachment.type === 'report') {
+    sender.lastReport = attachment.fix
+    // Acknowledgements ride back with the general's messenger.
+    if (!order) sender.reportCourierBack = back
+  }
   fileMail(sender)
 }
 

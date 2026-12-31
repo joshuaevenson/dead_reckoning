@@ -157,18 +157,17 @@ async function play() {
   for await (const text of input) {
     busy = true
     const key = text.trim().toLowerCase()
-    const composing = desk.page === 'write' || desk.page === 'ask'
-    if ((!composing && key === 'quit') || (!desk.overlay && desk.page === 'home' && key === '0')) break
+    if ((!desk.composing && key === 'quit') || (!desk.overlay && desk.page === 'home' && key === '0')) break
     if (starting || !session) {
       busy = false
       show()
       continue
     }
     try {
-      if (!desk.overlay && desk.page === 'home' && key === 'new campaign') {
+      if (!desk.composing && !desk.overlay && desk.page === 'home' && key === 'new campaign') {
         newCampaign()
       } else {
-        const task = await desk.respond(session, text, models)
+        const task = await desk.respond(session, text, models, show)
         if (task?.type === 'advance') updateClock(task.hours)
       }
       save(session)

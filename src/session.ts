@@ -1,5 +1,7 @@
 /** Maintain the wall clock separately from the simulated campaign and its decisions. */
 import { player, type Campaign, type Fix } from './actors/common.js'
+import { restoreStaff } from './actors/council.js'
+import { restoreCouriers } from './actors/mail.js'
 import { restoreMail } from './actors/human.js'
 import type { Models } from './model.js'
 import { advanceSimulation } from './simulation.js'
@@ -115,7 +117,9 @@ export function decode(json: string): Session {
       session.campaign?.actors?.[session.campaign?.player]?.role !== 'human') {
     throw new Error('Unrecognized campaign save.')
   }
+  restoreStaff(session.campaign)
   restoreMail(session.campaign)
+  restoreCouriers(session.campaign)
   restoreComplements(session.campaign)
   return session
 }

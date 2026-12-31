@@ -26,9 +26,15 @@ For every new system ask what decision a period commander would recognize. Inven
 | Couriers and dispatch bags | Finite FTL packet vessels carrying bundled orders and reports | Spend a courier now, wait for the next report, or send a duplicate? |
 | Forced march | Emergency burn with stragglers, wear and tired crews | Arrive exhausted today or ready tomorrow? |
 | Magazine and wagon train | Forward depot and vulnerable convoys | How far can we advance while maintaining a way back? |
+| Deserters, local officials and travelers | Port officials releasing part of a commercial register | What did this source actually have access to? |
+| Quartermaster returns and wagon traffic | Fuel remaining and tanker runs | Could the reported traffic sustain a main attack? |
+| A column marching past twice | Repeated passages through the same station | How many distinct ships account for those passages? |
+| Dust on a road | Drive wake from moving ships | A large force or a smaller column under forced march? |
 | Foraging | Requisition from settlements with finite stocks | Disperse to sustain the army or assemble to fight? |
 
 Allow **both open-space interceptions and planetary battles**. A route improves speed. A fleet can leave it. Building a new corridor takes a long time. Systems naturally draw battles because planets supply cover, objectives and fuel. A fleet protecting a convoy can be caught between them. Contact follows from converging tracks, detection and intent.
+
+The referee establishes the situation. People choose their own plans. A government's mandate can constrain a commander without revealing the other side's priorities. Even an admiral must depend on records, messengers and witnesses. A deception changes something an observer could discover. The observer decides what that means.
 
 ## A starting theater
 
