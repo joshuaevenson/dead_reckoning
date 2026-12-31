@@ -50,6 +50,7 @@ export const prompts = z.object({
   intelligence: z.string(),
   quartermaster: z.string(),
   gunnery: z.string(),
+  chair: z.string(),
   council: z.string(),
   aide: z.string(),
   dictation: z.string(),

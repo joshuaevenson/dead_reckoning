@@ -56,9 +56,9 @@ During mobilization, stations issue fuel and record tanker runs of up to twelve 
 
 ### Meeting your advisors
 
-Press **6** at the desk to meet your advisors, even immediately after the opening letters. The intelligence officer opens the discussion. Each officer hears the previous speakers and can challenge an assumption, offer a different plan or simply agree. The chief of staff speaks last. The chart officer remains available here and by letter. Press **Q** to put a follow-up question to the room or **W** to write an order yourself.
+Press **6** at the desk to meet your advisors, even immediately after the opening letters. Jev chooses the most relevant advisor, then decides after each answer whether anyone else can add something. Ask a specific person by name or specialty. Each speaker hears the discussion and can challenge an assumption, offer a different plan or simply agree. The chart officer remains available here and by letter. Press **Q** to put a follow-up question to the room or **W** to write an order yourself.
 
-The council works from your opened correspondence, reported positions, sent orders and each advisor’s own experience. Each meeting or follow-up uses five paid Luna calls. It sends no mail, commits no couriers and issues no orders. Type `minutes` to reread the latest meeting for free. Your aide can refer to it too.
+The council works from your opened correspondence, reported positions, sent orders and each advisor’s own experience. Each speaker uses one paid Luna call. Jev selects speakers using the opened evidence. Each speaker after the first also uses one private Jev call to weigh urgency and priorities before hearing the discussion. Only a follow-up automatically includes the previous minutes. It sends no mail, commits no couriers and issues no orders. Type `minutes` to reread the latest meeting for free. Your aide can refer to it too.
 
 ### Dictating orders and taking notes
 
