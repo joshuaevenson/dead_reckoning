@@ -1,59 +1,79 @@
 /** Physical state of the theater. All distances use chart units and time uses hours. */
-import type { Station } from './stations.js'
+import { z } from 'zod'
 
-export interface Point {
-  x: number
-  y: number
-}
+export const point = z.object({
+  x: z.number(),
+  y: z.number(),
+})
+export const geography = z.object({
+  locations: z.record(z.string(), point),
+  corridors: z.array(z.tuple([z.string(), z.string()])),
+})
 
-export interface Universe {
-  locations: Readonly<Record<string, Point>>
-  corridors: readonly [string, string][]
-}
+export const command = z.object({
+  type: z.enum(['deploy', 'reconnoiter', 'withdraw']),
+  destination: z.string(),
+  forced: z.boolean(),
+  direct: z.boolean(),
+})
 
-export interface Leg {
-  destination: string
-  speed: number
-}
+// A moving object only needs a position and a route. Battle and stores belong to formations.
+const movement = z.object({
+  position: point,
+  legs: z.array(z.object({
+    destination: z.string(),
+    speed: z.number().positive(),
+  })),
+})
 
-interface Course {
-  destination: string
-  forced: boolean
-  direct: boolean
-}
+export const battle = z.object({
+  since: z.number(),
+  lost: z.int().nonnegative(),
+  witnessed: z.int().nonnegative(),
+  pressure: z.enum(['outgunned', 'even', 'superior fire']),
+})
 
-export type Command =
-  | (Course & { type: 'deploy' })
-  | (Course & { type: 'reconnoiter' })
-  | (Course & { type: 'withdraw' })
+export const readiness = z.object({
+  ships: z.int().positive(),
+  cohesion: z.number().min(0).max(100),
+  supply: z.number().min(0).max(48),
+  engaged: z.boolean(),
+})
 
-export interface Formation {
-  faction: string
-  ships: number
-  broken?: boolean
-  damage?: number
-  battle?: {
-    since: number
-    lost: number
-    witnessed: number
-    pressure: 'outgunned' | 'even' | 'superior fire'
-  }
-  depot: string
-  position: Point
-  course: Command
-  legs: Leg[]
-  cohesion: number
-  supply: number
-  engaged: boolean
-}
+const formation = movement.extend({
+  ...readiness.shape,
+  faction: z.string(),
+  depot: z.string(),
+  course: command,
+  broken: z.boolean().optional(),
+  damage: z.number().optional(),
+  battle: battle.optional(),
+})
 
-export interface World {
-  stations?: Record<string, Station>
-  hour: number
-  universe: Universe
-  formations: Record<string, Formation>
-  control: Record<string, string>
-}
+const station = z.object({
+  fuel: z.number().nonnegative(),
+  events: z.array(z.object({
+    hour: z.number(),
+    passages: z.int().nonnegative(),
+    tankers: z.int().nonnegative(),
+  })),
+})
+
+export const world = z.object({
+  stations: z.record(z.string(), station).optional(),
+  hour: z.number(),
+  universe: geography,
+  formations: z.record(z.string(), formation),
+  control: z.record(z.string(), z.string()),
+})
+
+export type World = z.infer<typeof world>
+export type Point = z.infer<typeof point>
+export type Universe = z.infer<typeof geography>
+export type Movement = z.infer<typeof movement>
+export type Leg = Movement['legs'][number]
+export type Command = z.infer<typeof command>
+export type Formation = z.infer<typeof formation>
 
 export const stepHours = 0.25
 

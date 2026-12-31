@@ -1,7 +1,8 @@
 /** A council speaks to the general in person, using the evidence on the desk. */
 import { z } from 'zod'
 import type { Models } from '../model.js'
-import { colleagues, player, prompt, specialists, type Actor, type Campaign, type Meeting } from './common.js'
+import { colleagues, player, prompt, type Actor, type Campaign } from './common.js'
+import { specialists, type Meeting } from './records.js'
 import { playerBriefing } from './human.js'
 import { relief } from './timing.js'
 
@@ -9,36 +10,6 @@ const opinion = z.object({
   memory: z.string(),
   recommendation: z.string().trim().min(1),
 })
-
-/** Seat missing specialists in existing campaigns without rerolling the scenario or revealing private briefs. */
-export function restoreStaff(game: Campaign) {
-  const general = player(game)
-  const names = {
-    intelligence: 'Rivet',
-    quartermaster: 'Lenoir',
-    gunnery: 'Garnier',
-  }
-  for (const role of ['intelligence', 'quartermaster', 'gunnery'] as const) {
-    if (colleagues(game, general).some(actor => actor.role === role)) continue
-    let name = names[role]
-    while (name in game.actors) name += ' II'
-    game.actors[name] = {
-      role,
-      person: {
-        name,
-        personality: '',
-        knowledge: '',
-      },
-      home: general.home,
-      fleet: general.fleet,
-      memory: '',
-      inbox: [],
-      history: [],
-      circumstances: [],
-      pending: [],
-    }
-  }
-}
 
 /** Speak in turn, sharing only public remarks. Commit private memories after the whole discussion. */
 export async function meetAdvisors(

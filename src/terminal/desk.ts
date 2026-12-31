@@ -1,5 +1,5 @@
 /** Navigate correspondence without interpreting the player's prose or seeing hidden positions. */
-import type { DraftSource, Letter, Meeting } from '../actors/common.js'
+import type { DraftSource, Letter, Meeting } from '../actors/records.js'
 import { meetAdvisors } from '../actors/council.js'
 import { askAide, dictate, earlierFighting, playerBriefing, readLetter, sign, signAll, type Briefing } from '../actors/human.js'
 import type { Models } from '../model.js'

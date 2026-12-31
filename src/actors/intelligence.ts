@@ -1,32 +1,10 @@
 /** Local witnesses decide what to disclose. Only a dated copy can enter another actor's papers. */
-import { z } from 'zod'
+import type { z } from 'zod'
 import { registerAt } from '../engine/stations.js'
 import { deliveryHour } from '../engine/communication.js'
 import type { Models } from '../model.js'
-import { person, type Campaign, type Fix, type Officer } from './common.js'
-
-export const authority = z.object({
-  port: z.string(),
-  government: z.string(),
-  official: person,
-})
-
-export const dossier = z.object({
-  commander: z.string(),
-  strength: z.string(),
-  interests: z.string(),
-  source: z.string(),
-})
-
-export interface Evidence {
-  port: string
-  source: string
-  since: number
-  observed: number
-  passages?: number
-  tankers?: number
-  fuelPercent?: number
-}
+import type { authority, Campaign, Officer } from './common.js'
+import type { Evidence, Fix } from './records.js'
 
 /** Ask a port official about their own books. No one can give out an invented count. */
 async function inquire(game: Campaign, official: z.infer<typeof authority>, models: Models, visitor?: string): Promise<Evidence | undefined> {
@@ -70,20 +48,20 @@ async function inquire(game: Campaign, official: z.infer<typeof authority>, mode
 
 /** Commercial packets departed six hours before play. Exclude ports beyond courier reach. */
 export async function circulars(game: Campaign, models: Models) {
-  const records = await Promise.all((game.authorities ?? []).map(official => inquire(game, official, models)))
+  const records = await Promise.all(game.authorities.map(official => inquire(game, official, models)))
   return records.filter(record => record !== undefined)
 }
 
 /** Only a circular that could have reached this particular headquarters is available there. */
 export function receivedAt(game: Campaign, home: string) {
   const ports = game.world.universe.locations
-  return (game.circulars ?? []).filter(record =>
+  return game.circulars.filter(record =>
     deliveryHour(record.observed, ports[record.port]!, ports[home]!) <= game.world.hour)
 }
 
 /** A patrol can inspect once on reaching its assigned port and keep the result until a courier is free. */
 async function inspect(game: Campaign, officer: Officer, port: string, models: Models) {
-  const authority = game.authorities?.find(item => item.port === port)
+  const authority = game.authorities.find(item => item.port === port)
   const record = authority && await inquire(game, authority, models, officer.fleet)
   if (record) return record
   const register = registerAt(game.world, port)
@@ -99,7 +77,7 @@ async function inspect(game: Campaign, officer: Officer, port: string, models: M
 /** Officers keep their own field notes until they can actually dispatch them. */
 export async function reconnoiter(game: Campaign, officer: Officer, observation: Fix, models: Models) {
   const port = observation.location
-  if (game.authorities && observation.precise && port && port === observation.course.destination &&
+  if (observation.precise && port && port === observation.course.destination &&
       (officer.inspection?.port !== port || officer.log.at(-1)?.location !== port)) {
     officer.inspection = await inspect(game, officer, port, models)
   }

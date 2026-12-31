@@ -122,7 +122,7 @@ export function layout(view: Briefing, paper: Paper, width: number, rows: number
   const briefHeight = view.assessment ? (entries[2]?.length ?? 0) + 1 : 0
   if (paper.home && Object.keys(view.latest).length && entries[0]!.length + entries[1]!.length + 1 + briefHeight > available) {
     const sizes = Object.entries(view.latest).map(([name, fix]) => name + ' ' + fix.ships)
-    const heading = view.standardComplements ? 'Ships (standard)' : 'Ships'
+    const heading = 'Ships'
     const summary = groupedLines([heading, ...sizes].join('   '), width)
     const diagram = entries[0]!
     const fits = diagram.length + summary.length + 1 <= available

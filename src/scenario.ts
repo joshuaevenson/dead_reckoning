@@ -2,20 +2,14 @@
 import { parse } from 'yaml'
 import { z } from 'zod'
 import { assemble, fleet } from './actors/assembly.js'
-import { authority, circulars } from './actors/intelligence.js'
+import { geography } from './engine/world.js'
+import { circulars } from './actors/intelligence.js'
 import { mobilize } from './engine/stations.js'
-import { person, player, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
+import { authority, person, player, prompt, prompts, type Actor, type Campaign, type Officer, type Role } from './actors/common.js'
 import { dispositions } from './actors/mail.js'
 import { setCourse } from './engine/movement.js'
 import type { Models } from './model.js'
 
-const chart = z.object({
-  locations: z.record(z.string(), z.object({
-    x: z.number(),
-    y: z.number(),
-  })),
-  corridors: z.array(z.tuple([z.string(), z.string()])),
-})
 const opening = z.object({
   name: z.string(),
   couriers: z.number(),
@@ -37,7 +31,7 @@ export function loadPrompts(actorYaml: string) {
 
 /** Refuse impossible starting conditions before any officer writes or any save is replaced. */
 export async function createCampaign(universeYaml: string, actorYaml: string, scenario: string, models: Models) {
-  const universe = chart.parse(parse(universeYaml))
+  const universe = geography.parse(parse(universeYaml))
   const roles = loadPrompts(actorYaml)
   const setup = await models.generate('system', prompt(roles, 'system', 'setup'), {
     universe,
@@ -73,6 +67,7 @@ export async function createCampaign(universeYaml: string, actorYaml: string, sc
   const game: Campaign = {
     name: setup.name,
     authorities: setup.authorities,
+    circulars: [],
     prompts: roles,
     player: human.headquarters.name,
     actors: {},
