@@ -84,13 +84,13 @@ export async function reconnoiter(game: Campaign, officer: Officer, observation:
   const last = officer.lastReport
   if (officer.inspection && officer.inspection.observed > (last?.observed ?? -1)) observation.evidence = officer.inspection
   // Preserve a close pass seen while the courier was away.
-  if (observation.estimatedEnemyShips && !last?.estimatedEnemyShips) {
+  if (observation.estimatedEnemyShips !== null) {
     officer.closePass = {
       observed: observation.observed,
       sectors: observation.sectors,
       ships: observation.estimatedEnemyShips,
     }
-  } else if (officer.closePass && !observation.estimatedEnemyShips) {
+  } else if (officer.closePass) {
     observation.earlierContact = officer.closePass
   }
 }

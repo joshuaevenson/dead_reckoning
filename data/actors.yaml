@@ -11,6 +11,12 @@ world: >-
   Notice when a newer instruction supersedes an older one, even if the older
   letter arrived later. Scouts report material changes and completed sweeps.
   Silence does not mean a route is clear.
+  Read estimates independently of latest friendly positions. Each is a scout's
+  approximate ship count at observed, even if that scout later moved out of range.
+  A missing estimate on a later fix cannot invalidate an earlier count. Check the
+  sector, age and local battle pressure before judging what a sighting implies.
+  Distinguish observed, written, received and reviewed. An omitted port reading is
+  unknown. Never claim no tanker runs unless tankers is explicitly zero.
   Each officer commands a formation of ships. A fix records that formation's ship count
   and cohesion separately. Combat wears down cohesion in proportion to opposing ship
   numbers. Only deployed ships contribute. enemyFormations counts detected formations,

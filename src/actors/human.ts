@@ -4,9 +4,10 @@ import { courier, relief } from './timing.js'
 import { estimateHours, planRoute } from '../engine/movement.js'
 import { nearestSector } from '../engine/world.js'
 import type { Models } from '../model.js'
-import { colleagues, escalation, perspective, player, prompt, type Campaign } from './common.js'
+import { colleagues, escalation, player, prompt, type Campaign } from './common.js'
 import { assessment, type DraftSource, type Letter } from './records.js'
-import { artifacts, fileMail, send } from './mail.js'
+import { artifacts, briefingFacts, papersFor, perspective } from './knowledge.js'
+import { fileMail, send } from './mail.js'
 import { openingMail } from './runtime.js'
 import { escalate } from './system.js'
 
@@ -14,7 +15,7 @@ import { escalate } from './system.js'
 export function playerBriefing(game: Campaign) {
   const general = player(game)
   const { universe, hour } = game.world
-  const chart = artifacts(general.history, general.fleet, game.openingChart)
+  const chart = papersFor(game, general)
   const front = Object.values(chart.latest).filter(fix => fix.engaged).sort((a, b) => b.observed - a.observed)[0]
   // Keep both roads on the chart even after an officer withdraws or changes course.
   const objectives = new Set(Object.values(game.openingChart)
@@ -112,12 +113,9 @@ function aideBrief(game: Campaign, letter?: Letter, question?: string) {
     previousNotes: !letter && !question ? view.previousNotes : undefined,
     reminders: view.reminders,
     pinned: view.pinned,
-    artifacts: letter && !question ? artifacts([...view.history, ...earlier, letter], aide.fleet, game.openingChart) : {
-      latest: view.latest,
-      ports: view.ports,
-      dossier: view.dossier,
-      evidence: view.evidence,
-    },
+    artifacts: briefingFacts(letter && !question
+      ? papersFor(game, player(game), [...earlier, letter])
+      : view),
     contacts: view.contacts,
     opened: consult ? view.history.map(original) : undefined,
     pending: view.pending,

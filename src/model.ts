@@ -1,4 +1,5 @@
 /** Two providers, three roles. Credentials live only in these transport closures. */
+import { stringify } from 'yaml'
 import { z } from 'zod'
 
 const writers = {
@@ -47,7 +48,10 @@ export function connect(openai: string, jev: string, signal = new AbortControlle
         reasoning: { effort: role === 'character' ? 'none' : 'low' },
         store: false,
         instructions,
-        input: JSON.stringify(state),
+        input: role === 'character' ? stringify(state, {
+          aliasDuplicateObjects: false,
+          lineWidth: 0,
+        }) : JSON.stringify(state),
         text: {
           format: {
             type: 'json_schema',

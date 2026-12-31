@@ -3,8 +3,9 @@ import { z } from 'zod'
 import { demonstration } from '../engine/stations.js'
 import { setCourse } from '../engine/movement.js'
 import type { Models } from '../model.js'
-import { colleagues, escalation, perspective, player, prompt, type Actor, type Campaign, type Officer } from './common.js'
+import { colleagues, escalation, player, prompt, type Actor, type Campaign, type Officer } from './common.js'
 import { reconnoiter, receivedAt } from './intelligence.js'
+import { perspective, reviewPapers } from './knowledge.js'
 import { dossier } from './records.js'
 import { leafActor } from './leaf.js'
 import { deliver, dispositions, fileMail, fix, liaise, letterBody, reply, send } from './mail.js'
@@ -73,14 +74,12 @@ export async function openingMail(game: Campaign, models: Models) {
 
 /** Batch the general's incoming mail and constrain outgoing orders to available couriers. */
 async function command(game: Campaign, actor: Actor, models: Models) {
-  const incoming = actor.inbox.slice()
-  const view = perspective(game, actor)
+  const view = reviewPapers(game, actor)
   fileMail(actor, game.world.hour)
   const available = colleagues(game, actor).filter(other => other.role === 'officer').map(other => other.person.name)
   const orders = prompt(game.prompts, 'correspondence', 'commander', 'escalation')
   const result = await models.generate('character', orders, {
     ...view,
-    incoming,
     available,
     commercialRecords: receivedAt(game, actor.home),
     pending: actor.pending,
@@ -103,7 +102,7 @@ async function reviewFormation(game: Campaign, officer: Officer, models: Models)
     : fleet.filter(actor => actor.role === 'officer').map(actor => actor.person.name)
   const observation = fix(game, officer)
   await reconnoiter(game, officer, observation, models)
-  const actions = await leafActor(officer, perspective(game, officer), observation, headquarters.person.name, peers, game.prompts, models)
+  const actions = await leafActor(officer, reviewPapers(game, officer), observation, headquarters.person.name, peers, game.prompts, models)
   for (const action of actions) {
     switch (action.type) {
       case 'demonstration':
@@ -113,7 +112,7 @@ async function reviewFormation(game: Campaign, officer: Officer, models: Models)
         setCourse(game.world.universe, game.world.formations[officer.person.name]!, action.command)
         break
       case 'liaison':
-        liaise(game, officer, action.to, action.body)
+        liaise(game, officer, action.to, action.body, action.fix)
         break
       case 'report':
         delete officer.closePass
@@ -137,10 +136,7 @@ async function review(game: Campaign, actor: Actor, models: Models) {
     return
   }
   const instructions = prompt(game.prompts, 'correspondence', actor.role, 'escalation')
-  const result = await models.generate('character', instructions, {
-    ...perspective(game, actor),
-    incoming: actor.inbox,
-  }, response)
+  const result = await models.generate('character', instructions, reviewPapers(game, actor), response)
   actor.memory = result.memory
   await escalate(game, actor, result.escalation, models)
   reply(game, actor, result.body)
